@@ -48,3 +48,7 @@ class VideoPageTests(TestCase):
         html = resp.content.decode().replace("&amp;", "&")
         self.assertIn(f'href="{self.url}?back=', html)
         self.assertIn("sort%3Dviews", html)
+
+    def test_player_sends_origin_as_referrer_so_youtube_accepts_it(self):
+        html = self.client.get(self.url).content.decode()
+        self.assertIn('referrerpolicy="strict-origin-when-cross-origin"', html)
