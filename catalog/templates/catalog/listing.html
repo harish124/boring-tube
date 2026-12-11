@@ -1,0 +1,25 @@
+{% extends "catalog/base.html" %}
+{% load humanize %}
+{% block title %}{{ category.name }} - boring-tube{% endblock %}
+{% block content %}
+<h2>{{ category.name }}</h2>
+{% if rows %}
+<table>
+<thead><tr><th>#</th><th>Title</th><th>Duration</th><th>Views</th><th>Likes</th><th>Uploaded</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr>
+  <td>{{ forloop.counter }}</td>
+  <td>{{ r.video.title }}</td>
+  <td>{{ r.duration }}</td>
+  <td>{{ r.video.views|intcomma }}</td>
+  <td>{{ r.video.likes|intcomma }}</td>
+  <td>{{ r.video.uploaded_at|date:"Y-m-d" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>No videos in this category.</p>
+{% endif %}
+{% endblock %}
