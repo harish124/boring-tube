@@ -33,19 +33,28 @@ def _int(value, default):
 
 def listing(request, category_id):
     category = get_object_or_404(Category, pk=category_id)
+    return _listing(request, category, category.name, "No videos in this category.", None)
+
+
+def search(request):
+    query = request.GET.get("q", "").strip()
+    return _listing(request, None, f"Search: {query}", f"No videos match \u201c{query}\u201d.", query)
+
+
+def _listing(request, category, heading, empty, query):
     get = request.GET
     sort = get.get("sort") if get.get("sort") in SORT_FIELDS else None
     direction = "desc" if get.get("dir") == "desc" else "asc"
     size = _int(get.get("size"), DEFAULT_PAGE_SIZE)
     size = size if size in PAGE_SIZES else DEFAULT_PAGE_SIZE
 
-    videos = listing_videos(category, sort, direction)
+    videos = listing_videos(category, sort, direction, query)
     pages = max(1, -(-videos.count() // size))
     page = min(max(1, _int(get.get("page"), 1)), pages)
     start, end = window(_int(get.get("start"), 1), pages)
 
     def url(**over):
-        state = {"sort": sort, "dir": direction, "size": size, "page": 1, "start": 1, **over}
+        state = {"q": query or None, "sort": sort, "dir": direction, "size": size, "page": 1, "start": 1, **over}
         return "?" + urlencode({k: v for k, v in state.items() if v is not None})
 
     offset = (page - 1) * size
@@ -71,7 +80,7 @@ def listing(request, category_id):
         "sizes": [{"n": n, "current": n == size, "url": url(size=n)} for n in PAGE_SIZES],
     }
     return render(request, "catalog/listing.html",
-                  {"category": category, "rows": rows, "headers": headers, "pager": pager})
+                  {"heading": heading, "empty": empty, "q": query or "", "rows": rows, "headers": headers, "pager": pager})
 
 
 def video(request, video_id):
