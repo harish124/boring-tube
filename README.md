@@ -23,7 +23,9 @@ Tests run against a real test database and never call the YouTube API.
 
 ## Refresh job
 
-`refresh_videos` re-fetches every Video from YouTube (`videos.list`, 50 ids per call, never `search.list`). It updates views, likes and the other stored details. It hides Videos that are deleted, private or not embeddable, and shows a hidden Video again once YouTube returns it as available. A hidden Video stays in the Catalog.
+`refresh_videos` re-fetches every Video from YouTube (`videos.list`, 50 ids per call, never `search.list`). It updates views, likes and the other stored details. It marks Videos that are deleted, private or not embeddable as *unavailable*, and clears the mark once YouTube returns them as available. Unavailable Videos stay in the Catalog but are not listed, searched or playable.
+
+Hiding in admin: the `hidden` checkbox is the owner's own hide and the refresh job never changes it. `unavailable` is set by the job only (read-only in admin). A Video is shown only when neither is set, so a Video you hid stays hidden even when YouTube serves it. (Videos hidden by an earlier refresh show as `hidden`; untick them by hand if they are back.)
 
 Schedule it at least every 30 days (YouTube's limit on keeping stored data). Weekly cron example:
 

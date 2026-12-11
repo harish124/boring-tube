@@ -84,7 +84,7 @@ def _listing(request, category, heading, empty, query):
 
 
 def video(request, video_id):
-    video = get_object_or_404(Video, pk=video_id, hidden=False)
+    video = get_object_or_404(Video.visible(), pk=video_id)
     back = request.GET.get("back", "")
     # Only same-site paths: Back must never become an open redirect.
     if not (back.startswith("/") and url_has_allowed_host_and_scheme(back, allowed_hosts=None)):

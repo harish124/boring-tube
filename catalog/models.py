@@ -21,7 +21,14 @@ class Video(models.Model):
     views = models.PositiveBigIntegerField(default=0)
     likes = models.PositiveBigIntegerField(default=0)
     uploaded_at = models.DateField()
+    # Owner's manual hide; only the owner changes it.
     hidden = models.BooleanField(default=False)
+    # Set by refresh_videos when YouTube no longer serves the video (deleted, private, not embeddable).
+    unavailable = models.BooleanField(default=False)
+
+    @classmethod
+    def visible(cls):
+        return cls.objects.filter(hidden=False, unavailable=False)
 
     def __str__(self):
         return self.title

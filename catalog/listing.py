@@ -19,7 +19,7 @@ def listing_videos(category, sort=None, direction="asc", query=None):
 
     With `query`, matches Video titles across the whole Catalog instead of one Category.
     """
-    videos = Video.objects.filter(hidden=False)
+    videos = Video.visible()
     if query is not None:
         videos = videos.filter(title__icontains=query) if query else videos.none()
     else:

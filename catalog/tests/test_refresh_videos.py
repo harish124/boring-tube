@@ -54,9 +54,19 @@ class RefreshVideosTests(TestCase):
             item("priv", status={"privacyStatus": "private", "embeddable": True}),
             item("noemb", status={"privacyStatus": "public", "embeddable": False}),
         ])
-        self.assertEqual(Video.objects.filter(hidden=True).count(), 3)
+        self.assertEqual(Video.objects.filter(unavailable=True).count(), 3)
+        self.assertEqual(Video.objects.filter(hidden=True).count(), 0)
+        self.assertEqual(self.client.get(f"/category/{self.cat.pk}/").context["rows"], [])
 
-    def test_hidden_video_reappears_when_available_again(self):
-        self.make("aaa", hidden=True)
+    def test_unavailable_video_reappears_when_available_again(self):
+        self.make("aaa", unavailable=True)
         self.run_job([item("aaa")])
-        self.assertFalse(Video.objects.get(youtube_id="aaa").hidden)
+        self.assertFalse(Video.objects.get(youtube_id="aaa").unavailable)
+
+    def test_refresh_never_unhides_a_video_the_owner_hid(self):
+        v = self.make("aaa", hidden=True)
+        self.run_job([item("aaa")])
+        v.refresh_from_db()
+        self.assertEqual((v.hidden, v.title), (True, "T aaa"))
+        self.assertEqual(self.client.get(f"/category/{self.cat.pk}/").context["rows"], [])
+        self.assertEqual(self.client.get(f"/video/{v.pk}/").status_code, 404)

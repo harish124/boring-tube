@@ -38,8 +38,9 @@ class AddVideoForm(forms.ModelForm):
 
 @admin.register(Video)
 class VideoAdmin(admin.ModelAdmin):
-    list_display = ("title", "category", "hidden", "uploaded_at")
-    list_filter = ("category", "hidden")
+    list_display = ("title", "category", "hidden", "unavailable", "uploaded_at")
+    list_filter = ("category", "hidden", "unavailable")
+    readonly_fields = ("unavailable",)
     search_fields = ("title", "youtube_id")
 
     def get_form(self, request, obj=None, **kwargs):

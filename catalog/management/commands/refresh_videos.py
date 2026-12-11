@@ -1,4 +1,4 @@
-"""Re-fetch every Video's details from YouTube (videos.list, 50 ids per call) and hide the dead ones."""
+"""Re-fetch every Video's details from YouTube (videos.list, 50 ids per call) and mark the dead ones unavailable."""
 from django.core.management.base import BaseCommand
 
 from catalog import youtube
@@ -6,7 +6,7 @@ from catalog.models import Video
 
 
 class Command(BaseCommand):
-    help = "Refresh stored details of every Video; hide deleted, private or non-embeddable ones."
+    help = "Refresh stored details of every Video; mark deleted, private or non-embeddable ones."
 
     def handle(self, *args, **options):
         videos = list(Video.objects.all())
@@ -17,10 +17,10 @@ class Command(BaseCommand):
             for v in batch:
                 d = found.get(v.youtube_id)
                 if d is None or not d.embeddable:
-                    v.hidden = True
+                    v.unavailable = True
                 else:
                     v.title, v.description = d.title, d.description
                     v.duration_seconds, v.views, v.likes = d.duration_seconds, d.views, d.likes
-                    v.uploaded_at, v.hidden = d.uploaded_at, False
+                    v.uploaded_at, v.unavailable = d.uploaded_at, False
                 v.save()
         self.stdout.write(f"Refreshed {len(videos)} videos.")
