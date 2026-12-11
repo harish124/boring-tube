@@ -20,3 +20,13 @@ Settings come from env vars: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1` default, s
 ```
 
 Tests run against a real test database and never call the YouTube API.
+
+## Refresh job
+
+`refresh_videos` re-fetches every Video from YouTube (`videos.list`, 50 ids per call, never `search.list`). It updates views, likes and the other stored details. It hides Videos that are deleted, private or not embeddable, and shows a hidden Video again once YouTube returns it as available. A hidden Video stays in the Catalog.
+
+Schedule it at least every 30 days (YouTube's limit on keeping stored data). Weekly cron example:
+
+```
+0 3 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py refresh_videos
+```
