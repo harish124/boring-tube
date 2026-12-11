@@ -11,7 +11,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python manage.py runserver         # admin at /admin/
 ```
 
-Settings come from env vars: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1` default, set `0` in production), `DJANGO_ALLOWED_HOSTS` (comma separated).
+Settings come from env vars: `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` (`1` default, set `0` in production), `DJANGO_ALLOWED_HOSTS` (comma separated). Adding a Video in admin needs `YOUTUBE_API_KEY` (a Google Cloud API key, server-side only, never committed).
 
 ## Test
 
