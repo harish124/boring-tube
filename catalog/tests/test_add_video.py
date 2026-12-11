@@ -2,6 +2,7 @@
 import os
 from datetime import date
 from unittest import mock
+from urllib.error import URLError
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -50,6 +51,23 @@ class AddVideoByLinkTests(TestCase):
             resp, _ = self.add(items)
             self.assertContains(resp, "public YouTube video")
             self.assertFalse(Video.objects.exists())
+
+    def test_non_embeddable_video_is_refused(self):
+        resp, _ = self.add([item("dQw4w9WgXcQ", status={"privacyStatus": "public", "embeddable": False})])
+        self.assertContains(resp, "cannot be embedded")
+        self.assertFalse(Video.objects.exists())
+
+    def test_youtube_failure_shows_a_form_error_not_a_500(self):
+        with mock.patch("catalog.youtube.urlopen", mock.Mock(side_effect=URLError("down"))):
+            resp = self.client.post(ADD_URL, {"youtube_url": LINK, "category": self.cat.pk})
+        self.assertContains(resp, "Could not reach YouTube")
+        self.assertFalse(Video.objects.exists())
+
+    def test_missing_api_key_shows_a_form_error_not_a_500(self):
+        with mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}):
+            resp = self.client.post(ADD_URL, {"youtube_url": LINK, "category": self.cat.pk})
+        self.assertContains(resp, "YOUTUBE_API_KEY")
+        self.assertFalse(Video.objects.exists())
 
     def test_adding_the_same_video_twice_is_refused_without_a_call(self):
         self.add([item("dQw4w9WgXcQ")])

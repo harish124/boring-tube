@@ -1,4 +1,5 @@
 from django import forms
+from django.core.exceptions import ImproperlyConfigured
 from django.contrib import admin
 
 from . import youtube
@@ -25,9 +26,16 @@ class AddVideoForm(forms.ModelForm):
             raise forms.ValidationError("That is not a valid YouTube video link.")
         if Video.objects.filter(youtube_id=vid).exists():
             raise forms.ValidationError("That video is already in the Catalog.")
-        details = youtube.fetch_details([vid]).get(vid)
+        try:
+            details = youtube.fetch_details([vid]).get(vid)
+        except ImproperlyConfigured as exc:
+            raise forms.ValidationError(f"YouTube is not configured: {exc}")
+        except youtube.YouTubeError:
+            raise forms.ValidationError("Could not reach YouTube. Try again in a moment.")
         if details is None:
             raise forms.ValidationError("That is not a public YouTube video.")
+        if not details.embeddable:
+            raise forms.ValidationError("That video cannot be embedded, so it cannot be added.")
         inst = self.instance
         inst.youtube_id = vid
         inst.title, inst.description = details.title, details.description

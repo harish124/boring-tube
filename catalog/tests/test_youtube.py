@@ -4,6 +4,7 @@ import json
 import os
 from datetime import date
 from unittest import mock
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
@@ -100,6 +101,11 @@ class ExtractVideoIdTests(SimpleTestCase):
             "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=x",
             "https://www.youtube.com/shorts/dQw4w9WgXcQ",
             "https://www.youtube.com/embed/dQw4w9WgXcQ",
+            "youtube.com/watch?v=dQw4w9WgXcQ",
+            "www.youtu.be/dQw4w9WgXcQ",
+            "https://music.youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+            "https://www.youtube.com/live/dQw4w9WgXcQ",
         ):
             self.assertEqual(youtube.extract_video_id(url), "dQw4w9WgXcQ", url)
 
@@ -107,3 +113,29 @@ class ExtractVideoIdTests(SimpleTestCase):
         for url in ("", "not a url", "https://example.com/watch?v=dQw4w9WgXcQ",
                     "https://www.youtube.com/playlist?list=abc", "https://www.youtube.com/watch?v=short"):
             self.assertIsNone(youtube.extract_video_id(url), url)
+
+
+class FetchDetailsFailureTests(SimpleTestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def fetch_with(self, urlopen):
+        with mock.patch("catalog.youtube.urlopen", urlopen):
+            return youtube.fetch_details(["aaa"])
+
+    def test_http_and_network_errors_become_youtube_error(self):
+        for exc in (HTTPError("u", 403, "quota", {}, None), URLError("down")):
+            with self.assertRaises(youtube.YouTubeError):
+                self.fetch_with(mock.Mock(side_effect=exc))
+
+    def test_response_without_items_is_a_youtube_error(self):
+        with self.assertRaises(youtube.YouTubeError):
+            self.fetch_with(lambda *a, **k: io.BytesIO(b'{"error": {}}'))
+
+    def test_item_without_statistics_or_status_does_not_crash(self):
+        bare = item("aaa")
+        del bare["statistics"], bare["status"]
+        out = self.fetch_with(lambda *a, **k: io.BytesIO(json.dumps({"items": [bare]}).encode()))
+        self.assertEqual(out, {})

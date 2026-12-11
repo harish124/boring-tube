@@ -8,6 +8,7 @@ import os
 import re
 from dataclasses import dataclass
 from datetime import date
+from urllib.error import URLError
 from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import urlopen
 
@@ -20,7 +21,17 @@ MAX_IDS_PER_CALL = 50
 REQUEST_TIMEOUT_SECONDS = 10
 VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 DURATION_RE = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
-YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com"}
+YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
+                 "youtube-nocookie.com", "www.youtube-nocookie.com"}
+SECONDS_PER_MINUTE = 60
+SECONDS_PER_HOUR = 3600
+HOURS_PER_DAY = 24
+# publishedAt is an ISO timestamp; its first 10 characters are the YYYY-MM-DD date.
+ISO_DATE_LENGTH = 10
+
+
+class YouTubeError(Exception):
+    """YouTube could not be reached or answered with something unusable."""
 
 
 @dataclass(frozen=True)
@@ -36,7 +47,7 @@ class VideoDetails:
 
 def _seconds(iso_duration: str) -> int:
     d, h, m, s = (int(x or 0) for x in DURATION_RE.match(iso_duration).groups())
-    return ((d * 24 + h) * 60 + m) * 60 + s
+    return (d * HOURS_PER_DAY + h) * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s
 
 
 def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
@@ -54,36 +65,42 @@ def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
         "maxResults": MAX_IDS_PER_CALL,
         "key": key,
     })
-    with urlopen(f"{VIDEOS_LIST_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
-        items = json.load(resp)["items"]
+    try:
+        with urlopen(f"{VIDEOS_LIST_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
+            items = json.load(resp)["items"]
+    except (URLError, OSError, ValueError, KeyError) as exc:  # HTTPError is a URLError
+        raise YouTubeError(f"videos.list failed: {exc!r}") from exc
     return {
         i["id"]: VideoDetails(
             title=i["snippet"]["title"],
             description=i["snippet"].get("description", ""),
             duration_seconds=_seconds(i["contentDetails"]["duration"]),
-            views=int(i["statistics"].get("viewCount", 0)),
-            likes=int(i["statistics"].get("likeCount", 0)),
-            uploaded_at=date.fromisoformat(i["snippet"]["publishedAt"][:10]),
-            embeddable=bool(i["status"].get("embeddable", False)),
+            views=int(i.get("statistics", {}).get("viewCount", 0)),
+            likes=int(i.get("statistics", {}).get("likeCount", 0)),
+            uploaded_at=date.fromisoformat(i["snippet"]["publishedAt"][:ISO_DATE_LENGTH]),
+            embeddable=bool(i.get("status", {}).get("embeddable", False)),
         )
         for i in items
-        if i["status"].get("privacyStatus") == "public"
+        if i.get("status", {}).get("privacyStatus") == "public"
     }
 
 
 def extract_video_id(url: str) -> str | None:
     """The 11-character video id in a YouTube link, or None if it is not a video link."""
+    url = url.strip()
+    if "://" not in url:
+        url = "https://" + url
     try:
-        p = urlparse(url.strip())
+        p = urlparse(url)
     except ValueError:
         return None
-    if p.hostname == "youtu.be":
+    if p.hostname in ("youtu.be", "www.youtu.be"):
         cand = p.path.lstrip("/")
     elif p.hostname in YOUTUBE_HOSTS:
         if p.path == "/watch":
             cand = (parse_qs(p.query).get("v") or [""])[0]
         else:
-            m = re.match(r"^/(?:shorts|embed)/([^/]+)", p.path)
+            m = re.match(r"^/(?:shorts|embed|live)/([^/]+)", p.path)
             cand = m.group(1) if m else ""
     else:
         return None

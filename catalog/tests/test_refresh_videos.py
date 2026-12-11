@@ -2,8 +2,9 @@
 import os
 from datetime import date
 from unittest import mock
+from urllib.error import URLError
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from catalog.models import Category, Video
@@ -70,3 +71,29 @@ class RefreshVideosTests(TestCase):
         self.assertEqual((v.hidden, v.title), (True, "T aaa"))
         self.assertEqual(self.client.get(f"/category/{self.cat.pk}/").context["rows"], [])
         self.assertEqual(self.client.get(f"/video/{v.pk}/").status_code, 404)
+
+    def test_failed_batch_is_logged_later_batches_still_run_and_exit_is_non_zero(self):
+        ids = [f"v{n:010d}" for n in range(60)]
+        for i in ids:
+            self.make(i)
+        real = FakeYouTube([item(i) for i in ids])
+        calls = []
+
+        def flaky(url, *a, **kw):
+            calls.append(url)
+            if len(calls) == 1:
+                raise URLError("down")
+            return real(url, *a, **kw)
+
+        with mock.patch("catalog.youtube.urlopen", flaky), self.assertLogs("catalog.refresh", "ERROR") as logs:
+            with self.assertRaises(CommandError):
+                call_command("refresh_videos")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("batch 1", logs.output[0])
+        self.assertEqual(Video.objects.filter(title__startswith="T ").count(), 10)
+
+    def test_one_batch_writes_in_one_bulk_update(self):
+        for i in ("a1", "a2", "a3", "a4", "a5"):
+            self.make(i)
+        with self.assertNumQueries(4):  # select, savepoint, one bulk_update, release
+            self.run_job([item(i) for i in ("a1", "a2", "a3", "a4", "a5")])
