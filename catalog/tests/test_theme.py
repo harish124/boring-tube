@@ -32,3 +32,9 @@ class ThemeTests(TestCase):
         html = self.page("/").content.decode()
         for banned in ("@keyframes", "animation", "transition", "<svg", "<img", "<video", "<iframe"):
             self.assertNotIn(banned, html)
+
+
+class ThemeFlashTests(TestCase):
+    def test_saved_theme_is_applied_in_head_before_first_paint(self):
+        html = self.client.get("/").content.decode()
+        self.assertLess(html.index('localStorage.getItem("theme")'), html.index("</head>"))
