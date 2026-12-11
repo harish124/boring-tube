@@ -21,7 +21,7 @@ th { color: var(--mut); }
 </style>
 </head>
 <body>
-<header><button id="theme-toggle" type="button" title="Toggle light/dark">Theme</button><h1><a href="/">boring-tube</a></h1></header>
+<header><button id="theme-toggle" type="button" title="Toggle light/dark">Theme</button><h1><a href="/">boring-tube</a></h1><form action="{% url 'search' %}" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search titles"> <button type="submit">Search</button></form></header>
 {% block content %}{% endblock %}
 <script>
 // Theme choice lives in localStorage only (no cookies); absent or blocked = follow the system.
