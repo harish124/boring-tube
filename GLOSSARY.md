@@ -4,8 +4,24 @@ A deliberately boring way to find and watch YouTube videos: plain text lists, sm
 
 ## Language
 
+**Catalog**:
+The collection of **Videos** boring-tube knows about, each filed under one **Category**. Browsing and **Search** only ever look inside the **Catalog**.
+_Avoid_: Library, index, feed
+
+**Video**:
+A public YouTube video in the **Catalog**, played through YouTube's own player on its **Video page**.
+_Avoid_: Clip, post
+
+**Category**:
+A named group of **Videos** in the **Catalog**; opening one shows its **Listing**. The site has no homepage feed.
+_Avoid_: Topic, channel, recommendation
+
+**Search**:
+A viewer's query matched against **Video** titles in the **Catalog**; results appear as a **Listing**.
+_Avoid_: Discover, explore
+
 **Listing**:
-A plain-text, paginated list of **Videos** shown for browsing or for a **Search**. Never shows thumbnails.
+A plain-text, paginated list of **Videos** for a **Category** or a **Search**. Never shows thumbnails.
 _Avoid_: Feed, grid, timeline
 
 **Listing row**:
@@ -20,14 +36,6 @@ _Avoid_: Batch, chunk
 The numbered control for moving between **Pages**, showing a sliding window of 10 page numbers.
 _Avoid_: Load more, infinite scroll
 
-**Search**:
-A viewer's query for **Videos**, matched against titles; results appear as a **Listing**.
-_Avoid_: Discover, explore
-
-**Video**:
-A YouTube video played through YouTube's own player on its own **Video page**.
-_Avoid_: Clip, post
-
 **Video page**:
 The page for one **Video**: player, title, upload date, views, likes and a plain-text description. No comments, no recommendations.
 _Avoid_: Watch page, player page
@@ -35,7 +43,3 @@ _Avoid_: Watch page, player page
 **Default order**:
 Newest first, ties broken by most likes. A viewer can instead sort the **Listing** by any column, either direction.
 _Avoid_: Ranking, relevance, trending
-
-**Topic**:
-A hand-picked, fixed query a viewer can choose instead of typing a **Search**; opening one shows its **Listing**. The site has no homepage feed.
-_Avoid_: Category, channel, recommendation
