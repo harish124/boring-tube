@@ -1,0 +1,99 @@
+<!doctype html><meta charset=utf-8><title>PROTOTYPE – boring-tube Kattumaram</title>
+<!-- Chosen Tamil Nadu theme: Kattumaram (variant C of prototype-plain-ledger-tamilnadu.html, in git history). Older question: can table headers be the sort controls, with numbered pages that stay usable at 100+ pages? Fake data (120 videos), throwaway. Fonts from variants A/B of prototype-listing-ui.html. -->
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--ln:#ddd;--hov:#eee;--on:#222;--onfg:#fff;--bd:#999}
+[data-theme=dark]{--bg:#16130f;--fg:#ece4d2;--mut:#a39a85;--ln:#3a352b;--hov:#2a261d;--on:#ece4d2;--onfg:#16130f;--bd:#6b6454}
+body{margin:0;font:16px/1.5 Georgia,serif;color:var(--fg);background:var(--bg)}
+header{position:relative;padding:1.2rem 1.5rem;border-bottom:1px solid var(--ln);text-align:center}
+#mode{position:absolute;top:.8rem;right:1rem;font-size:1.4rem;line-height:1;padding:.35rem .5rem;border:1px solid var(--bd);border-radius:6px;background:var(--bg);cursor:pointer}
+header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mut);font-size:1.05rem}header input{font:inherit;font-size:1.25rem;width:min(560px,90%);padding:.7rem 1rem;border-radius:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
+main{max-width:900px;margin:1.5rem auto;padding:0 1rem}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase;vertical-align:bottom;padding:.4rem}
+th button{all:unset;cursor:pointer;text-transform:uppercase;padding:.15rem .3rem;border-radius:3px}
+th button:hover{background:var(--hov)}th.active button{color:var(--fg);font-weight:700}
+th .arrow{display:inline-block;width:1em}
+td{padding:.8rem .4rem;border-bottom:1px solid var(--ln)}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+td.t{font-size:1.15rem;font-weight:700}
+td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
+.bar{margin-top:1.5rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.bar button{font:inherit;min-width:2.2rem;padding:.25rem .5rem;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+.bar button.on{background:var(--on);color:var(--onfg);border-color:var(--on)}.bar button:disabled{opacity:.4;cursor:default}
+.sp{flex:1}
+
+:root{--bg:#eaf4f2;--panel:#f8fcfb;--fg:#10303a;--mut:#4e6f75;--ln:#cfe3e0;--hov:#dcecea;--bd:#7fa9ad;--acc:#0b6e7f;--on:#0b6e7f;--onfg:#fff;--c3:#8a5a2b;--sail:#fff7e0}
+[data-theme=dark]{--bg:#06161c;--panel:#0b2229;--fg:#d9eef0;--mut:#8fb5ba;--ln:#173540;--hov:#10303a;--bd:#3f7480;--acc:#4fc3d0;--on:#4fc3d0;--onfg:#06161c;--c3:#b9804a;--sail:#f5e9c8}
+th.active button{color:var(--acc)}header h1{color:var(--acc)}
+main{background:var(--panel);padding:0 1.4rem 1rem}
+body{margin-bottom:0}
+/* sea header */
+header{border-bottom:0;padding-bottom:2.8rem;background:linear-gradient(var(--bg),var(--ln))}
+[data-theme=dark] header{background:radial-gradient(circle,#fff9 1px,transparent 1.6px) 0 0/97px 61px,radial-gradient(circle,#fff6 1px,transparent 1.6px) 40px 30px/71px 47px,linear-gradient(#06161c,#0b2a33)}
+.wave,header::after{content:"";background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26'%3E%3Cpath d='M0 14 q15 -12 30 0 t30 0 V26 H0Z' fill='%235fb3b8' fill-opacity='.55'/%3E%3Cpath d='M0 20 q15 -10 30 0 t30 0 V26 H0Z' fill='%230b6e7f' fill-opacity='.8'/%3E%3C/svg%3E") repeat-x bottom}
+header::after{position:absolute;left:0;right:0;bottom:0;height:26px}
+.wave{display:block;height:26px;margin-top:1.5rem}
+.art-C{display:block;margin:0 auto .2rem;line-height:0}
+[data-theme=dark] .art-C polygon{filter:drop-shadow(0 0 6px #ffe7a8)}
+[data-theme=dark] header::before{content:"";position:absolute;top:1rem;right:5rem;width:34px;height:34px;border-radius:50%;box-shadow:inset -10px -3px 0 0 #f5e9c8;filter:drop-shadow(0 0 6px #f5e9c866)}
+/* peacock feather, top left */
+.art-feather{position:absolute;left:1.5rem;top:.3rem;line-height:0;transform:rotate(-14deg);filter:drop-shadow(0 2px 3px #0004)}
+@media(max-width:820px){.art-feather{display:none}}
+/* sail sort arrow */
+th .arrow{width:1.3em;vertical-align:-2px}.sail{display:inline-block;transition:none}
+/* pager */
+.bar button{position:relative}
+/* feather page marker */
+.bar button.on{background:var(--bg);color:var(--acc);border-color:var(--acc);font-weight:700}
+.bar button.on::after{content:"";position:absolute;top:-11px;left:50%;width:11px;height:15px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,#0a2a5e 0 18%,#2fa57a 0 38%,#1b3f8f 0 58%,#c9a227 0 82%,transparent 86%)}
+</style>
+<header><button id=mode onclick="tog()" title="Toggle light/dark"></button><div class="art-feather"><svg viewBox="-6 -4 112 176" width="104" height="164"><g fill="none" stroke-width="1.3" stroke-linecap="round"><path d="M50 72 Q35 66 20 58" stroke="#0b6e7f"/><path d="M50 72 Q65 66 80 58" stroke="#0b6e7f"/><path d="M50 76 Q35 70 20 62" stroke="#2fa57a"/><path d="M50 76 Q65 70 80 62" stroke="#2fa57a"/><path d="M50 80 Q35 74 21 66" stroke="#0b6e7f"/><path d="M50 80 Q65 74 79 66" stroke="#0b6e7f"/><path d="M50 84 Q36 78 21 70" stroke="#2fa57a"/><path d="M50 84 Q64 78 79 70" stroke="#2fa57a"/><path d="M50 88 Q36 82 22 74" stroke="#0b6e7f"/><path d="M50 88 Q64 82 78 74" stroke="#0b6e7f"/><path d="M50 92 Q36 86 22 78" stroke="#2fa57a"/><path d="M50 92 Q64 86 78 78" stroke="#2fa57a"/><path d="M50 96 Q36 90 23 82" stroke="#0b6e7f"/><path d="M50 96 Q64 90 77 82" stroke="#0b6e7f"/><path d="M50 100 Q37 94 23 86" stroke="#2fa57a"/><path d="M50 100 Q63 94 77 86" stroke="#2fa57a"/><path d="M50 104 Q37 98 24 90" stroke="#0b6e7f"/><path d="M50 104 Q63 98 76 90" stroke="#0b6e7f"/><path d="M50 108 Q37 102 24 94" stroke="#2fa57a"/><path d="M50 108 Q63 102 76 94" stroke="#2fa57a"/><path d="M50 112 Q37 106 25 98" stroke="#0b6e7f"/><path d="M50 112 Q63 106 75 98" stroke="#0b6e7f"/><path d="M50 116 Q38 110 25 102" stroke="#2fa57a"/><path d="M50 116 Q62 110 75 102" stroke="#2fa57a"/><path d="M50 120 Q38 114 26 106" stroke="#0b6e7f"/><path d="M50 120 Q62 114 74 106" stroke="#0b6e7f"/><path d="M50 124 Q38 118 26 110" stroke="#2fa57a"/><path d="M50 124 Q62 118 74 110" stroke="#2fa57a"/><path d="M50 128 Q38 122 27 114" stroke="#0b6e7f"/><path d="M50 128 Q62 122 73 114" stroke="#0b6e7f"/><path d="M50 132 Q39 126 27 118" stroke="#2fa57a"/><path d="M50 132 Q61 126 73 118" stroke="#2fa57a"/><path d="M50 136 Q39 130 28 122" stroke="#0b6e7f"/><path d="M50 136 Q61 130 72 122" stroke="#0b6e7f"/><path d="M50 140 Q39 134 28 126" stroke="#2fa57a"/><path d="M50 140 Q61 134 72 126" stroke="#2fa57a"/><path d="M50 144 Q39 138 29 130" stroke="#0b6e7f"/><path d="M50 144 Q61 138 71 130" stroke="#0b6e7f"/><path d="M50 148 Q40 142 29 134" stroke="#2fa57a"/><path d="M50 148 Q60 142 71 134" stroke="#2fa57a"/><path d="M50 152 Q40 146 30 138" stroke="#0b6e7f"/><path d="M50 152 Q60 146 70 138" stroke="#0b6e7f"/><path d="M50 156 Q40 150 30 142" stroke="#2fa57a"/><path d="M50 156 Q60 150 70 142" stroke="#2fa57a"/><path d="M23.0 52.8 L10.0 52.3" stroke="#c9a227"/><path d="M23.7 46.1 L11.0 42.8" stroke="#2fa57a"/><path d="M25.3 39.8 L13.5 33.7" stroke="#c9a227"/><path d="M27.9 33.9 L17.2 25.3" stroke="#2fa57a"/><path d="M31.2 28.8 L22.2 18.0" stroke="#c9a227"/><path d="M35.3 24.6 L28.2 12.1" stroke="#2fa57a"/><path d="M39.9 21.5 L35.0 7.6" stroke="#c9a227"/><path d="M44.8 19.6 L42.4 4.9" stroke="#2fa57a"/><path d="M50.0 19.0 L50.0 4.0" stroke="#c9a227"/><path d="M55.2 19.6 L57.6 4.9" stroke="#2fa57a"/><path d="M60.1 21.5 L65.0 7.6" stroke="#c9a227"/><path d="M64.7 24.6 L71.8 12.1" stroke="#2fa57a"/><path d="M68.8 28.8 L77.8 18.0" stroke="#c9a227"/><path d="M72.1 33.9 L82.8 25.3" stroke="#2fa57a"/><path d="M74.7 39.8 L86.5 33.7" stroke="#c9a227"/><path d="M76.3 46.1 L89.0 42.8" stroke="#2fa57a"/><path d="M77.0 52.8 L90.0 52.3" stroke="#c9a227"/><path d="M50 168 Q46 110 50 60" stroke="#7a4a1e" stroke-width="2.4"/></g><ellipse cx="50" cy="54" rx="26" ry="34" fill="#c9a227"/><ellipse cx="50" cy="54" rx="21" ry="29" fill="#0b6e7f"/><ellipse cx="50" cy="54" rx="15" ry="22" fill="#1b3f8f"/><ellipse cx="50" cy="55" rx="9" ry="14" fill="#2fa57a"/><ellipse cx="50" cy="56" rx="4.5" ry="8" fill="#0a2a5e"/></svg></div><div class="art-C"><svg viewBox="0 0 120 60" width="120" height="60"><line x1="60" y1="6" x2="60" y2="40" style="stroke:var(--c3)" stroke-width="2"/><polygon points="62,6 98,38 62,38" style="fill:var(--sail)"/><polygon points="58,14 58,38 30,38" style="fill:var(--sail);opacity:.8"/><path d="M14 40 Q60 54 106 36 L100 44 Q60 58 18 48Z" style="fill:var(--c3)"/><circle cx="106" cy="38" r="3" style="fill:var(--c3)"/><path d="M26 46 L26 41 M46 49 L46 43 M66 49 L66 43 M86 46 L86 40" style="stroke:var(--sail)" stroke-width="1.5"/></svg></div><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><div><input id=q placeholder="search titles"></div><span class=mut id=info></span></header>
+<main><table id=t></table><div class=bar id=pages></div></main>
+<div class=wave></div>
+<script>
+// ===== PURE LOGIC (no DOM) =====
+const D=864e5,N=Date.UTC(2026,11,11),WIN=10,SIZES=[5,10];
+const WORDS=["Bridge","Bread","Sky","Rust","Piano","Tax","Tap","Metre","Chess","House","Solder","Heat","Garden","Map","Bike","Type","Knots","Walk","Cat","Tide"];
+const V=Array.from({length:120},(_,i)=>{const a=(i*7)%400,l=((i*937)%3000)+10;
+ return{title:`${WORDS[i%20]} ${WORDS[(i*3+1)%20]} ${WORDS[(i/20|0)+2]}`,len:5+((i*13)%80),views:l*(3+i%9),likes:l,dislikes:(i*11)%90,up:N-a*D,age:a}});
+const COLS=[["title","Title"],["len","Length"],["views","Views"],["likes","👍"],["dislikes","👎"],["up","Uploaded"]];
+const INIT={key:"up",dir:-1,q:"",page:1,size:5,start:1};
+function view(s){
+ let r=V.filter(v=>v.title.toLowerCase().includes(s.q.toLowerCase()));
+ r.sort((a,b)=>(a[s.key]>b[s.key]?1:a[s.key]<b[s.key]?-1:0)*s.dir);
+ const pages=Math.max(1,Math.ceil(r.length/s.size)),page=Math.min(s.page,pages);
+ const start=Math.min(s.start,Math.max(1,pages-WIN+1)),end=Math.min(pages,start+WIN-1);
+ return{total:r.length,pages,page,start,end,items:r.slice((page-1)*s.size,page*s.size)};
+}
+// click same column: flip; new column: text asc, numbers desc
+const sortBy=(s,k)=>s.key===k?{...s,dir:-s.dir,page:1,start:1}:{...s,key:k,dir:k==="title"?1:-1,page:1,start:1};
+// jump to page p; hitting the last number of the window slides it forward, the first slides it back
+function goPage(s,p,v){
+ let start=v.start;
+ if(p===v.end&&v.end<v.pages)start=p;
+ else if(p===v.start&&v.start>1)start=Math.max(1,p-WIN+1);
+ return{...s,page:p,start};
+}
+// ===== END LOGIC =====
+let theme=(new URLSearchParams(location.search).get('theme'))||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+function skin(){document.documentElement.dataset.theme=theme;mode.textContent=theme==='dark'?'🌙':'☀️'}
+function tog(){theme=theme==='dark'?'light':'dark';skin()}
+let S=INIT;const $=id=>document.getElementById(id);
+const dur=m=>m>=60?'1h '+(m%60)+'m':m+' min',ago=a=>a===0?'today':a<31?a+' d ago':a<365?Math.round(a/30)+' mo ago':(a/365).toFixed(1)+' y ago';
+function sort(k){S=sortBy(S,k);render()}
+function pick(p){S=goPage(S,p,view(S));render()}
+function size(n){S={...S,size:n,page:1,start:1};render()}
+function render(){
+ const v=view(S);S={...S,page:v.page,start:v.start};
+ $('t').innerHTML='<tr><th class=n>#</th>'+COLS.map(([k,l])=>{
+  const on=S.key===k,n=k!=="title"&&k!=="up"?' n':'';
+  return `<th class="${on?'active':''}${n}"><button onclick="sort('${k}')">${l}<span class=arrow>${on?`<svg class=sail viewBox="0 0 14 14" width="14" height="14" style="transform:scaleY(${S.dir>0?1:-1})"><line x1="7" y1="1" x2="7" y2="12" stroke="currentColor" stroke-width="1.2"/><polygon points="8,1 13,10 8,10" fill="currentColor"/><path d="M2 11.5 Q7 14.5 12 11.5" stroke="currentColor" fill="none" stroke-width="1.4"/></svg>`:''}</span></button></th>`}).join('')+'</tr>'+
+  (v.items.map((i,x)=>`<tr><td class="n s">${(v.page-1)*S.size+x+1}<td class=t>${i.title}<td class=s>${dur(i.len)}<td class="n s">${i.views.toLocaleString()}<td class="n s">${i.likes}<td class="n s">${i.dislikes}<td class=s>${ago(i.age)}`).join('')||'<tr><td colspan=7 class=mut>No videos match.</tr>');
+ let b=`<button ${v.start<=1?'disabled':''} onclick="pick(${v.start-1})">‹</button>`;
+ for(let p=v.start;p<=v.end;p++)b+=`<button class="${p===v.page?'on':''}" onclick="pick(${p})">${p}</button>`;
+ b+=`<button ${v.end>=v.pages?'disabled':''} onclick="pick(${v.end+1})">›</button><span class=mut>of ${v.pages}</span><span class=sp></span><span class=mut>Rows:</span>`+
+  SIZES.map(n=>`<button class="${S.size===n?'on':''}" onclick="size(${n})">${n}</button>`).join('');
+ $('pages').innerHTML=b;$('info').textContent=`${v.total} videos`;
+}
+$('q').oninput=e=>{S={...S,q:e.target.value,page:1,start:1};render()};
+skin();render();
+</script>
