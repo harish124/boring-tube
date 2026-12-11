@@ -16,6 +16,10 @@ _Avoid_: Clip, post
 A named group of **Videos** in the **Catalog**; opening one shows its **Listing**. The site has no homepage feed.
 _Avoid_: Topic, channel, recommendation
 
+**Miscellaneous**:
+The built-in **Category** that holds every newly imported **Video** until the owner files it under a topic **Category**.
+_Avoid_: Unsorted, inbox, pending, uncategorized
+
 **Search**:
 A viewer's query matched against **Video** titles in the **Catalog**; results appear as a **Listing**.
 _Avoid_: Discover, explore
