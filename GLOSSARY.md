@@ -35,3 +35,7 @@ _Avoid_: Watch page, player page
 **Default order**:
 Newest first, ties broken by most likes. A viewer can instead sort the **Listing** by any column, either direction.
 _Avoid_: Ranking, relevance, trending
+
+**Topic**:
+A hand-picked, fixed query a viewer can choose instead of typing a **Search**; opening one shows its **Listing**. The site has no homepage feed.
+_Avoid_: Category, channel, recommendation
