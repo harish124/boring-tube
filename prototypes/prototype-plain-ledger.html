@@ -1,24 +1,26 @@
 <!doctype html><meta charset=utf-8><title>PROTOTYPE – boring-tube Plain Ledger</title>
 <!-- Question: can table headers be the sort controls, with numbered pages that stay usable at 100+ pages? Fake data (120 videos), throwaway. Fonts from variants A/B of prototype-listing-ui.html. -->
 <style>
-body{margin:0;font:16px/1.5 Georgia,serif;color:#1a1a1a;background:#fff}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid #ddd;text-align:center}
-header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:#444;font-size:1.05rem}header input{font:inherit;padding:.25rem .5rem}
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--ln:#ddd;--hov:#eee;--on:#222;--onfg:#fff;--bd:#999}
+[data-theme=dark]{--bg:#16130f;--fg:#ece4d2;--mut:#a39a85;--ln:#3a352b;--hov:#2a261d;--on:#ece4d2;--onfg:#16130f;--bd:#6b6454}
+body{margin:0;font:16px/1.5 Georgia,serif;color:var(--fg);background:var(--bg)}
+header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--ln);text-align:center}
+header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mut);font-size:1.05rem}header input{font:inherit;padding:.25rem .5rem;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
 main{max-width:900px;margin:1.5rem auto;padding:0 1rem}
 table{width:100%;border-collapse:collapse}
-th{text-align:left;font:12px system-ui;color:#666;text-transform:uppercase;vertical-align:bottom;padding:.4rem}
+th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase;vertical-align:bottom;padding:.4rem}
 th button{all:unset;cursor:pointer;text-transform:uppercase;padding:.15rem .3rem;border-radius:3px}
-th button:hover{background:#eee}th.active button{color:#000;font-weight:700}
+th button:hover{background:var(--hov)}th.active button{color:var(--fg);font-weight:700}
 th .arrow{display:inline-block;width:1em}
-td{padding:.8rem .4rem;border-bottom:1px solid #ddd}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+td{padding:.8rem .4rem;border-bottom:1px solid var(--ln)}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
 td.t{font-size:1.15rem;font-weight:700}
-td.s{font:13px system-ui;color:#666}.mut{color:#666}
+td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
 .bar{margin-top:1.5rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
-.bar button{font:inherit;min-width:2.2rem;padding:.25rem .5rem;border:1px solid #999;background:#fff;cursor:pointer}
-.bar button.on{background:#222;color:#fff;border-color:#222}.bar button:disabled{opacity:.4;cursor:default}
+.bar button{font:inherit;min-width:2.2rem;padding:.25rem .5rem;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+.bar button.on{background:var(--on);color:var(--onfg);border-color:var(--on)}.bar button:disabled{opacity:.4;cursor:default}
 .sp{flex:1}
 </style>
-<header><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><input id=q placeholder="search titles"> <span class=mut id=info></span></header>
+<header><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><input id=q placeholder="search titles"> <span class=mut id=info></span> <button id=mode onclick="tog()" style="font:inherit;padding:.2rem .6rem;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer"></button></header>
 <main><table id=t></table><div class=bar id=pages></div></main>
 <script>
 // ===== PURE LOGIC (no DOM) =====
@@ -45,6 +47,9 @@ function goPage(s,p,v){
  return{...s,page:p,start};
 }
 // ===== END LOGIC =====
+let theme=(new URLSearchParams(location.search).get('theme'))||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+function skin(){document.documentElement.dataset.theme=theme;mode.textContent=theme==='dark'?'☾ dark':'☀ light'}
+function tog(){theme=theme==='dark'?'light':'dark';skin()}
 let S=INIT;const $=id=>document.getElementById(id);
 const dur=m=>m>=60?'1h '+(m%60)+'m':m+' min',ago=a=>a===0?'today':a<31?a+' d ago':a<365?Math.round(a/30)+' mo ago':(a/365).toFixed(1)+' y ago';
 function sort(k){S=sortBy(S,k);render()}
@@ -63,5 +68,5 @@ function render(){
  $('pages').innerHTML=b;$('info').textContent=`${v.total} videos`;
 }
 $('q').oninput=e=>{S={...S,q:e.target.value,page:1,start:1};render()};
-render();
+skin();render();
 </script>
