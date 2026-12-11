@@ -4,8 +4,9 @@
 :root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--ln:#ddd;--hov:#eee;--on:#222;--onfg:#fff;--bd:#999}
 [data-theme=dark]{--bg:#16130f;--fg:#ece4d2;--mut:#a39a85;--ln:#3a352b;--hov:#2a261d;--on:#ece4d2;--onfg:#16130f;--bd:#6b6454}
 body{margin:0;font:16px/1.5 Georgia,serif;color:var(--fg);background:var(--bg)}
-header{padding:1.2rem 1.5rem;border-bottom:1px solid var(--ln);text-align:center}
-header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mut);font-size:1.05rem}header input{font:inherit;padding:.25rem .5rem;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
+header{position:relative;padding:1.2rem 1.5rem;border-bottom:1px solid var(--ln);text-align:center}
+#mode{position:absolute;top:.8rem;right:1rem;font-size:1.4rem;line-height:1;padding:.35rem .5rem;border:1px solid var(--bd);border-radius:6px;background:var(--bg);cursor:pointer}
+header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mut);font-size:1.05rem}header input{font:inherit;font-size:1.25rem;width:min(560px,90%);padding:.7rem 1rem;border-radius:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
 main{max-width:900px;margin:1.5rem auto;padding:0 1rem}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase;vertical-align:bottom;padding:.4rem}
@@ -20,7 +21,7 @@ td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
 .bar button.on{background:var(--on);color:var(--onfg);border-color:var(--on)}.bar button:disabled{opacity:.4;cursor:default}
 .sp{flex:1}
 </style>
-<header><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><input id=q placeholder="search titles"> <span class=mut id=info></span> <button id=mode onclick="tog()" style="font:inherit;padding:.2rem .6rem;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer"></button></header>
+<header><button id=mode onclick="tog()" title="Toggle light/dark"></button><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><div><input id=q placeholder="search titles"></div><span class=mut id=info></span></header>
 <main><table id=t></table><div class=bar id=pages></div></main>
 <script>
 // ===== PURE LOGIC (no DOM) =====
@@ -48,7 +49,7 @@ function goPage(s,p,v){
 }
 // ===== END LOGIC =====
 let theme=(new URLSearchParams(location.search).get('theme'))||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
-function skin(){document.documentElement.dataset.theme=theme;mode.textContent=theme==='dark'?'☾ dark':'☀ light'}
+function skin(){document.documentElement.dataset.theme=theme;mode.textContent=theme==='dark'?'🌙':'☀️'}
 function tog(){theme=theme==='dark'?'light':'dark';skin()}
 let S=INIT;const $=id=>document.getElementById(id);
 const dur=m=>m>=60?'1h '+(m%60)+'m':m+' min',ago=a=>a===0?'today':a<31?a+' d ago':a<365?Math.round(a/30)+' mo ago':(a/365).toFixed(1)+' y ago';
