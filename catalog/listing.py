@@ -8,7 +8,7 @@ SORT_FIELDS = {
     "likes": "likes",
     "uploaded": "uploaded_at",
 }
-DEFAULT_ORDER = ("-uploaded_at", "-likes")
+DEFAULT_ORDER = ("-uploaded_at", "-likes", "pk")
 PAGE_SIZES = (5, 10)
 DEFAULT_PAGE_SIZE = PAGE_SIZES[0]
 

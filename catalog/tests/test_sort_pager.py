@@ -102,3 +102,13 @@ class PagerWindowTests(SimpleTestCase):
         self.assertEqual(go_page(5, start=1, pages=120), 1)
         self.assertEqual(go_page(1, start=1, pages=120), 1)
         self.assertEqual(go_page(120, start=111, pages=120), 111)
+
+
+class StableOrderTests(TestCase):
+    def test_default_order_ties_break_by_pk(self):
+        cat = Category.objects.create(name="Tie")
+        made = [make_video(cat, n) for n in range(1, 8)]
+        seen = []
+        for page in (1, 2):
+            seen += [r["video"].pk for r in self.client.get(f"/category/{cat.pk}/?page={page}").context["rows"]]
+        self.assertEqual(seen, [v.pk for v in made])
