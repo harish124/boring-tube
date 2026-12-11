@@ -58,10 +58,10 @@ function pick(p){S=goPage(S,p,view(S));render()}
 function size(n){S={...S,size:n,page:1,start:1};render()}
 function render(){
  const v=view(S);S={...S,page:v.page,start:v.start};
- $('t').innerHTML='<tr>'+COLS.map(([k,l])=>{
+ $('t').innerHTML='<tr><th class=n>#</th>'+COLS.map(([k,l])=>{
   const on=S.key===k,n=k!=="title"&&k!=="up"?' n':'';
   return `<th class="${on?'active':''}${n}"><button onclick="sort('${k}')">${l}<span class=arrow>${on?(S.dir>0?'▲':'▼'):''}</span></button></th>`}).join('')+'</tr>'+
-  (v.items.map(i=>`<tr><td class=t>${i.title}<td class=s>${dur(i.len)}<td class="n s">${i.views.toLocaleString()}<td class="n s">${i.likes}<td class="n s">${i.dislikes}<td class=s>${ago(i.age)}`).join('')||'<tr><td colspan=6 class=mut>No videos match.</tr>');
+  (v.items.map((i,x)=>`<tr><td class="n s">${(v.page-1)*S.size+x+1}<td class=t>${i.title}<td class=s>${dur(i.len)}<td class="n s">${i.views.toLocaleString()}<td class="n s">${i.likes}<td class="n s">${i.dislikes}<td class=s>${ago(i.age)}`).join('')||'<tr><td colspan=7 class=mut>No videos match.</tr>');
  let b=`<button ${v.start<=1?'disabled':''} onclick="pick(${v.start-1})">‹</button>`;
  for(let p=v.start;p<=v.end;p++)b+=`<button class="${p===v.page?'on':''}" onclick="pick(${p})">${p}</button>`;
  b+=`<button ${v.end>=v.pages?'disabled':''} onclick="pick(${v.end+1})">›</button><span class=mut>of ${v.pages}</span><span class=sp></span><span class=mut>Rows:</span>`+
