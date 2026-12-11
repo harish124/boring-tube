@@ -1,0 +1,118 @@
+<!doctype html><meta charset=utf-8><title>PROTOTYPE – boring-tube Plain Ledger, Tamil Nadu themes</title>
+<!-- Question: which Tamil Nadu theme (spices / silambam / kattumaram / three crowns / temple) suits Plain Ledger, light + dark? ?variant=A-E&theme=. Older question: can table headers be the sort controls, with numbered pages that stay usable at 100+ pages? Fake data (120 videos), throwaway. Fonts from variants A/B of prototype-listing-ui.html. -->
+<style>
+:root{--bg:#fff;--fg:#1a1a1a;--mut:#666;--ln:#ddd;--hov:#eee;--on:#222;--onfg:#fff;--bd:#999}
+[data-theme=dark]{--bg:#16130f;--fg:#ece4d2;--mut:#a39a85;--ln:#3a352b;--hov:#2a261d;--on:#ece4d2;--onfg:#16130f;--bd:#6b6454}
+body{margin:0;font:16px/1.5 Georgia,serif;color:var(--fg);background:var(--bg)}
+header{position:relative;padding:1.2rem 1.5rem;border-bottom:1px solid var(--ln);text-align:center}
+#mode{position:absolute;top:.8rem;right:1rem;font-size:1.4rem;line-height:1;padding:.35rem .5rem;border:1px solid var(--bd);border-radius:6px;background:var(--bg);cursor:pointer}
+header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mut);font-size:1.05rem}header input{font:inherit;font-size:1.25rem;width:min(560px,90%);padding:.7rem 1rem;border-radius:6px;background:var(--bg);color:var(--fg);border:1px solid var(--bd)}
+main{max-width:900px;margin:1.5rem auto;padding:0 1rem}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase;vertical-align:bottom;padding:.4rem}
+th button{all:unset;cursor:pointer;text-transform:uppercase;padding:.15rem .3rem;border-radius:3px}
+th button:hover{background:var(--hov)}th.active button{color:var(--fg);font-weight:700}
+th .arrow{display:inline-block;width:1em}
+td{padding:.8rem .4rem;border-bottom:1px solid var(--ln)}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+td.t{font-size:1.15rem;font-weight:700}
+td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
+.bar{margin-top:1.5rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
+.bar button{font:inherit;min-width:2.2rem;padding:.25rem .5rem;border:1px solid var(--bd);background:var(--bg);color:var(--fg);cursor:pointer}
+.bar button.on{background:var(--on);color:var(--onfg);border-color:var(--on)}.bar button:disabled{opacity:.4;cursor:default}
+.sp{flex:1}
+
+.art{display:none;margin:0 auto .5rem;line-height:0}
+[data-v=A] .art-A,[data-v=B] .art-B,[data-v=C] .art-C,[data-v=D] .art-D,[data-v=E] .art-E{display:block}
+[data-v] main{background:var(--panel);padding:0 1.4rem 1rem}
+[data-v] th.active button{color:var(--acc)}
+[data-v] header h1{color:var(--acc)}
+#sw{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:999px;padding:.4rem 1rem;display:flex;gap:1rem;font:14px system-ui;box-shadow:0 2px 10px #0006;z-index:9}
+#sw button{background:none;border:0;color:#fff;font-size:1.05rem;cursor:pointer}body{margin-bottom:5rem}
+/* A: SPICE COAST - pepper, anise, chili, turmeric, cardamom, cinnamon */
+[data-v=A]{--bg:#fbf1dc;--panel:#fffaf0;--fg:#3a1f10;--mut:#7a5a3e;--ln:#ecd9b4;--hov:#f5e4c0;--bd:#b08a5a;--acc:#b5281c;--on:#b5281c;--onfg:#fff;--c1:#e0a100;--c2:#4f7a2a;--c3:#2b1a10;--c4:#8b4a22}
+[data-v=A][data-theme=dark]{--bg:#1a0f08;--panel:#24160d;--fg:#f4e2c0;--mut:#c0a47c;--ln:#44301f;--hov:#33231a;--bd:#8a6a46;--acc:#ff6b4a;--on:#ff6b4a;--onfg:#1a0f08;--c1:#f0b429;--c2:#8bbd55;--c3:#d8cfbd;--c4:#c98652}
+[data-v=A] header{border-bottom:6px solid;border-image:linear-gradient(90deg,var(--acc),var(--c1),var(--c2),var(--c4),var(--acc)) 1}
+[data-v=A] td{border-bottom-style:dotted}[data-v=A] th{border-bottom:2px solid var(--acc)}
+/* B: SILAMBAM - crossed bamboo staffs, saffron */
+[data-v=B]{--bg:#f5efe0;--panel:#fffdf5;--fg:#26210f;--mut:#6f6740;--ln:#e5dcbd;--hov:#efe6c8;--bd:#a99a5c;--acc:#c4570a;--on:#c4570a;--onfg:#fff;--c1:#b7a345;--c2:#6d5f1d}
+[data-v=B][data-theme=dark]{--bg:#12130b;--panel:#1a1c10;--fg:#efe8c9;--mut:#b7b080;--ln:#33361f;--hov:#262a16;--bd:#7d7a45;--acc:#f0a030;--on:#f0a030;--onfg:#12130b;--c1:#c9b552;--c2:#6d5f1d}
+[data-v=B] header{border-bottom:0}
+[data-v=B] header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:12px;background:repeating-linear-gradient(90deg,var(--c1) 0 86px,var(--c2) 86px 90px)}
+[data-v=B] main::before,[data-v=B] main::after{content:"";display:block;height:10px;background:repeating-linear-gradient(90deg,var(--c1) 0 86px,var(--c2) 86px 90px);border-radius:5px}
+[data-v=B] main::before{margin-bottom:.6rem}[data-v=B] main::after{margin-top:1rem}
+/* C: KATTUMARAM - log raft, lateen sail, sea */
+[data-v=C]{--bg:#eaf4f2;--panel:#f8fcfb;--fg:#10303a;--mut:#4e6f75;--ln:#cfe3e0;--hov:#dcecea;--bd:#7fa9ad;--acc:#0b6e7f;--on:#0b6e7f;--onfg:#fff;--c1:#0b6e7f;--c2:#5fb3b8;--c3:#8a5a2b;--sail:#fff7e0}
+[data-v=C][data-theme=dark]{--bg:#06161c;--panel:#0b2229;--fg:#d9eef0;--mut:#8fb5ba;--ln:#173540;--hov:#10303a;--bd:#3f7480;--acc:#4fc3d0;--on:#4fc3d0;--onfg:#06161c;--c1:#4fc3d0;--c2:#2a7f8c;--c3:#b9804a;--sail:#f5e9c8}
+[data-v=C] header{border-bottom:0;padding-bottom:2.6rem;background:linear-gradient(var(--bg),var(--ln))}
+[data-v=C] header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='26'%3E%3Cpath d='M0 14 q15 -12 30 0 t30 0 V26 H0Z' fill='%235fb3b8' fill-opacity='.55'/%3E%3Cpath d='M0 20 q15 -10 30 0 t30 0 V26 H0Z' fill='%230b6e7f' fill-opacity='.8'/%3E%3C/svg%3E") repeat-x bottom}
+[data-v=C] .art-C{margin-bottom:.2rem}
+[data-v=C] main{border-bottom:8px solid;border-image:repeating-linear-gradient(45deg,var(--c3) 0 6px,var(--sail) 6px 9px) 8}
+/* D: THREE CROWNS - Chera bow, Chola tiger paw, Pandya twin fish */
+[data-v=D]{--bg:#f7f0e3;--panel:#fffdf7;--fg:#2a1a1a;--mut:#74605a;--ln:#eadfc9;--hov:#f2e8d2;--bd:#b09878;--acc:#8f1d21;--on:#8f1d21;--onfg:#fff;--c1:#8f1d21;--c2:#e07b00;--c3:#1f5f8b}
+[data-v=D][data-theme=dark]{--bg:#151013;--panel:#1e171b;--fg:#f0e4d6;--mut:#b7a392;--ln:#3a2c33;--hov:#2a2026;--bd:#7d6672;--acc:#e86a6a;--on:#e86a6a;--onfg:#151013;--c1:#e86a6a;--c2:#f0a040;--c3:#5aa5d8}
+[data-v=D] header{border-bottom:0}
+[data-v=D] header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:linear-gradient(90deg,var(--c1) 33.3%,var(--c2) 0 66.6%,var(--c3) 0)}
+[data-v=D] main{border-left:4px solid var(--c1);border-right:4px solid var(--c3);border-image:linear-gradient(var(--c1),var(--c2),var(--c3)) 1}
+/* E: TEMPLE AT DUSK - gopuram, lamp-lit windows at night */
+[data-v=E]{--bg:#f3e3c3;--panel:#fbf1d9;--fg:#3a2412;--mut:#7d5f3e;--ln:#e6d1a4;--hov:#efdcb0;--bd:#b0905a;--acc:#a63a12;--on:#a63a12;--onfg:#fff;--c1:#8a6a43;--c2:#c98a2b}
+[data-v=E][data-theme=dark]{--bg:#0d0f1f;--panel:#151830;--fg:#f1e2bb;--mut:#b4a888;--ln:#2a2e55;--hov:#1d2142;--bd:#4b5086;--acc:#ffb84d;--on:#ffb84d;--onfg:#0d0f1f;--c1:#2f3463;--c2:#ffd27a}
+[data-v=E] header{border-bottom:6px solid var(--c1);background:linear-gradient(#f9d7a0,var(--bg))}
+[data-v=E][data-theme=dark] header{background:linear-gradient(#0d0f1f,#1b1f45)}
+[data-v=E][data-theme=dark] .win{filter:drop-shadow(0 0 3px #ffd27a)}
+[data-v=E] main{border:1px solid var(--bd)}
+</style>
+<header><button id=mode onclick="tog()" title="Toggle light/dark"></button><div class="art art-A"><svg viewBox="0 0 390 44" width="390" height="44"><circle cx="30" cy="22" r="6" style="fill:var(--c3)"/><circle cx="43" cy="14" r="6" style="fill:var(--c3)"/><circle cx="43" cy="30" r="6" style="fill:var(--c3)"/><polygon points="95.0,5.0 97.7,15.5 107.0,10.0 101.5,19.3 112.0,22.0 101.5,24.7 107.0,34.0 97.7,28.5 95.0,39.0 92.3,28.5 83.0,34.0 88.5,24.7 78.0,22.0 88.5,19.3 83.0,10.0 92.3,15.5" style="fill:var(--c4)"/><circle cx="95" cy="22" r="3" style="fill:var(--bg)"/><path d="M135 34 Q155 2 178 18 Q158 14 142 38Z" style="fill:var(--acc)"/><path d="M176 17 q5 -5 8 -1" style="stroke:var(--c2);stroke-width:3;fill:none"/><rect x="205" y="14" width="40" height="15" rx="7" transform="rotate(-18 225 22)" style="fill:var(--c1)"/><rect x="215" y="18" width="14" height="5" rx="2" transform="rotate(-18 225 22)" style="fill:var(--c1);opacity:.6"/><ellipse cx="275" cy="22" rx="14" ry="7" transform="rotate(-25 275 22)" style="fill:var(--c2)"/><ellipse cx="292" cy="24" rx="12" ry="6" transform="rotate(20 292 24)" style="fill:var(--c2)"/><rect x="320" y="10" width="46" height="9" rx="4.5" style="fill:var(--c4)"/><rect x="316" y="22" width="46" height="9" rx="4.5" style="fill:var(--c4)"/><path d="M360 10 q8 4 0 9" style="stroke:var(--bg);stroke-width:2;fill:none"/></svg></div><div class="art art-B"><svg viewBox="0 0 140 52" width="140" height="52"><g stroke-linecap="round" fill="none"><path d="M12 46 L128 6" style="stroke:var(--c1)" stroke-width="7"/><path d="M12 46 L128 6" style="stroke:var(--c2)" stroke-width="9" stroke-dasharray="2 22" stroke-linecap="butt"/><path d="M12 6 L128 46" style="stroke:var(--c1)" stroke-width="7"/><path d="M12 6 L128 46" style="stroke:var(--c2)" stroke-width="9" stroke-dasharray="2 22" stroke-linecap="butt"/></g></svg></div><div class="art art-C"><svg viewBox="0 0 120 60" width="120" height="60"><line x1="60" y1="6" x2="60" y2="40" style="stroke:var(--c3)" stroke-width="2"/><polygon points="62,6 98,38 62,38" style="fill:var(--sail)"/><polygon points="58,14 58,38 30,38" style="fill:var(--sail);opacity:.8"/><path d="M14 40 Q60 54 106 36 L100 44 Q60 58 18 48Z" style="fill:var(--c3)"/><circle cx="106" cy="38" r="3" style="fill:var(--c3)"/><path d="M26 46 L26 41 M46 49 L46 43 M66 49 L66 43 M86 46 L86 40" style="stroke:var(--sail)" stroke-width="1.5"/></svg></div><div class="art art-D"><svg viewBox="0 0 300 52" width="300" height="52"><g fill="none" style="stroke:var(--c1)" stroke-width="3" stroke-linecap="round"><path d="M44 5 Q72 26 44 47"/><path d="M44 5 L44 47" stroke-width="1"/><path d="M26 26 L66 26"/><path d="M60 21 L68 26 L60 31" stroke-width="2"/></g><g style="fill:var(--c2)"><ellipse cx="150" cy="35" rx="12" ry="9"/><circle cx="135" cy="21" r="4.5"/><circle cx="144" cy="14" r="4.5"/><circle cx="156" cy="14" r="4.5"/><circle cx="165" cy="21" r="4.5"/></g><g style="fill:var(--c3)"><path d="M228 17 Q246 3 264 17 Q246 31 228 17Z"/><path d="M264 17 L275 9 L275 25Z"/><path d="M228 17 Q246 3 264 17 Q246 31 228 17Z" transform="rotate(180 250 26)"/><path d="M264 17 L275 9 L275 25Z" transform="rotate(180 250 26)"/></g></svg></div><div class="art art-E"><svg viewBox="0 -14 200 98" width="200" height="98"><rect x="20" y="76" width="160" height="6" style="fill:var(--c1)"/><rect x="25.0" y="66" width="150" height="9" style="fill:var(--c1)"/><rect x="36.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="58.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="80.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="102.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="124.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="146.0" y="68.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="36.0" y="56" width="128" height="9" style="fill:var(--c1)"/><rect x="47.0" y="58.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="69.0" y="58.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="91.0" y="58.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="113.0" y="58.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="135.0" y="58.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="46.0" y="46" width="108" height="9" style="fill:var(--c1)"/><rect x="57.0" y="48.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="79.0" y="48.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="101.0" y="48.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="123.0" y="48.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="55.0" y="36" width="90" height="9" style="fill:var(--c1)"/><rect x="66.0" y="38.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="88.0" y="38.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="110.0" y="38.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="132.0" y="38.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="63.0" y="26" width="74" height="9" style="fill:var(--c1)"/><rect x="74.0" y="28.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="96.0" y="28.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="118.0" y="28.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="70.0" y="16" width="60" height="9" style="fill:var(--c1)"/><rect x="81.0" y="18.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="103.0" y="18.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="76.0" y="6" width="48" height="9" style="fill:var(--c1)"/><rect x="87.0" y="8.5" width="5" height="4" class="win" style="fill:var(--c2)"/><rect x="109.0" y="8.5" width="5" height="4" class="win" style="fill:var(--c2)"/><path d="M100 -2 L96 -10 L104 -10Z" style="fill:var(--c2)"/><ellipse cx="100" cy="-4" rx="4" ry="5" style="fill:var(--c2)"/></svg></div><h1>Vannakam 🙏</h1><p>Welcome to boring-tube</p><div><input id=q placeholder="search titles"></div><span class=mut id=info></span></header>
+<main><table id=t></table><div class=bar id=pages></div></main>
+<div id=sw><button onclick="cyc(-1)">←</button><span id=lab></span><button onclick="cyc(1)">→</button></div>
+<script>
+// ===== PURE LOGIC (no DOM) =====
+const D=864e5,N=Date.UTC(2026,11,11),WIN=10,SIZES=[5,10];
+const WORDS=["Bridge","Bread","Sky","Rust","Piano","Tax","Tap","Metre","Chess","House","Solder","Heat","Garden","Map","Bike","Type","Knots","Walk","Cat","Tide"];
+const V=Array.from({length:120},(_,i)=>{const a=(i*7)%400,l=((i*937)%3000)+10;
+ return{title:`${WORDS[i%20]} ${WORDS[(i*3+1)%20]} ${WORDS[(i/20|0)+2]}`,len:5+((i*13)%80),views:l*(3+i%9),likes:l,dislikes:(i*11)%90,up:N-a*D,age:a}});
+const COLS=[["title","Title"],["len","Length"],["views","Views"],["likes","👍"],["dislikes","👎"],["up","Uploaded"]];
+const INIT={key:"up",dir:-1,q:"",page:1,size:5,start:1};
+function view(s){
+ let r=V.filter(v=>v.title.toLowerCase().includes(s.q.toLowerCase()));
+ r.sort((a,b)=>(a[s.key]>b[s.key]?1:a[s.key]<b[s.key]?-1:0)*s.dir);
+ const pages=Math.max(1,Math.ceil(r.length/s.size)),page=Math.min(s.page,pages);
+ const start=Math.min(s.start,Math.max(1,pages-WIN+1)),end=Math.min(pages,start+WIN-1);
+ return{total:r.length,pages,page,start,end,items:r.slice((page-1)*s.size,page*s.size)};
+}
+// click same column: flip; new column: text asc, numbers desc
+const sortBy=(s,k)=>s.key===k?{...s,dir:-s.dir,page:1,start:1}:{...s,key:k,dir:k==="title"?1:-1,page:1,start:1};
+// jump to page p; hitting the last number of the window slides it forward, the first slides it back
+function goPage(s,p,v){
+ let start=v.start;
+ if(p===v.end&&v.end<v.pages)start=p;
+ else if(p===v.start&&v.start>1)start=Math.max(1,p-WIN+1);
+ return{...s,page:p,start};
+}
+// ===== END LOGIC =====
+let theme=(new URLSearchParams(location.search).get('theme'))||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+const VARS={A:"Spice coast",B:"Silambam",C:"Kattumaram",D:"Three crowns",E:"Temple at dusk"},keys=Object.keys(VARS);
+let cur=new URLSearchParams(location.search).get('variant');if(!keys.includes(cur))cur='A';
+function skin(){const h=document.documentElement;h.dataset.theme=theme;h.dataset.v=cur;mode.textContent=theme==='dark'?'🌙':'☀️';lab.textContent=cur+' ('+VARS[cur]+')';history.replaceState(0,'','?variant='+cur+'&theme='+theme)}
+function cyc(d){cur=keys[(keys.indexOf(cur)+d+keys.length)%keys.length];skin()}
+addEventListener('keydown',e=>{if(document.activeElement.tagName==='INPUT')return;if(e.key==='ArrowLeft')cyc(-1);if(e.key==='ArrowRight')cyc(1)});
+function tog(){theme=theme==='dark'?'light':'dark';skin()}
+let S=INIT;const $=id=>document.getElementById(id);
+const dur=m=>m>=60?'1h '+(m%60)+'m':m+' min',ago=a=>a===0?'today':a<31?a+' d ago':a<365?Math.round(a/30)+' mo ago':(a/365).toFixed(1)+' y ago';
+function sort(k){S=sortBy(S,k);render()}
+function pick(p){S=goPage(S,p,view(S));render()}
+function size(n){S={...S,size:n,page:1,start:1};render()}
+function render(){
+ const v=view(S);S={...S,page:v.page,start:v.start};
+ $('t').innerHTML='<tr><th class=n>#</th>'+COLS.map(([k,l])=>{
+  const on=S.key===k,n=k!=="title"&&k!=="up"?' n':'';
+  return `<th class="${on?'active':''}${n}"><button onclick="sort('${k}')">${l}<span class=arrow>${on?(S.dir>0?'▲':'▼'):''}</span></button></th>`}).join('')+'</tr>'+
+  (v.items.map((i,x)=>`<tr><td class="n s">${(v.page-1)*S.size+x+1}<td class=t>${i.title}<td class=s>${dur(i.len)}<td class="n s">${i.views.toLocaleString()}<td class="n s">${i.likes}<td class="n s">${i.dislikes}<td class=s>${ago(i.age)}`).join('')||'<tr><td colspan=7 class=mut>No videos match.</tr>');
+ let b=`<button ${v.start<=1?'disabled':''} onclick="pick(${v.start-1})">‹</button>`;
+ for(let p=v.start;p<=v.end;p++)b+=`<button class="${p===v.page?'on':''}" onclick="pick(${p})">${p}</button>`;
+ b+=`<button ${v.end>=v.pages?'disabled':''} onclick="pick(${v.end+1})">›</button><span class=mut>of ${v.pages}</span><span class=sp></span><span class=mut>Rows:</span>`+
+  SIZES.map(n=>`<button class="${S.size===n?'on':''}" onclick="size(${n})">${n}</button>`).join('');
+ $('pages').innerHTML=b;$('info').textContent=`${v.total} videos`;
+}
+$('q').oninput=e=>{S={...S,q:e.target.value,page:1,start:1};render()};
+skin();render();
+</script>
