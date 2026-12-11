@@ -10,7 +10,7 @@
 {% for r in rows %}
 <tr>
   <td>{{ r.n }}</td>
-  <td>{{ r.video.title }}</td>
+  <td><a href="{{ r.url }}">{{ r.video.title }}</a></td>
   <td>{{ r.duration }}</td>
   <td>{{ r.video.views|intcomma }}</td>
   <td>{{ r.video.likes|intcomma }}</td>

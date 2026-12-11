@@ -1,9 +1,11 @@
 from urllib.parse import urlencode
 
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from catalog.listing import DEFAULT_PAGE_SIZE, PAGE_SIZES, SORT_FIELDS, listing_videos, next_sort
-from catalog.models import Category
+from catalog.models import Category, Video
 from catalog.pager import WINDOW, go_page, window
 
 SECONDS_PER_HOUR = 3600
@@ -48,7 +50,8 @@ def listing(request, category_id):
 
     offset = (page - 1) * size
     rows = [
-        {"n": offset + i, "video": v, "duration": format_duration(v.duration_seconds)}
+        {"n": offset + i, "video": v, "url": reverse("video", args=[v.pk]) + "?" + urlencode({"back": request.get_full_path()}),
+         "duration": format_duration(v.duration_seconds)}
         for i, v in enumerate(videos[offset:offset + size], start=1)
     ]
     headers = [
@@ -69,3 +72,12 @@ def listing(request, category_id):
     }
     return render(request, "catalog/listing.html",
                   {"category": category, "rows": rows, "headers": headers, "pager": pager})
+
+
+def video(request, video_id):
+    video = get_object_or_404(Video, pk=video_id, hidden=False)
+    back = request.GET.get("back", "")
+    # Only same-site paths: Back must never become an open redirect.
+    if not (back.startswith("/") and url_has_allowed_host_and_scheme(back, allowed_hosts=None)):
+        back = reverse("listing", args=[video.category_id])
+    return render(request, "catalog/video.html", {"video": video, "back": back})
