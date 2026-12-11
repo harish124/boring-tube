@@ -1,10 +1,15 @@
+from urllib.parse import urlencode
+
 from django.shortcuts import get_object_or_404, render
 
-from catalog.listing import listing_videos
+from catalog.listing import DEFAULT_PAGE_SIZE, PAGE_SIZES, SORT_FIELDS, listing_videos, next_sort
 from catalog.models import Category
+from catalog.pager import WINDOW, go_page, window
 
 SECONDS_PER_HOUR = 3600
 SECONDS_PER_MINUTE = 60
+COLUMNS = (("title", "Title"), ("duration", "Duration"), ("views", "Views"),
+           ("likes", "Likes"), ("uploaded", "Uploaded"))
 
 
 def format_duration(total_seconds):
@@ -17,10 +22,50 @@ def categories(request):
     return render(request, "catalog/categories.html", {"categories": Category.objects.order_by("name")})
 
 
+def _int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def listing(request, category_id):
     category = get_object_or_404(Category, pk=category_id)
+    get = request.GET
+    sort = get.get("sort") if get.get("sort") in SORT_FIELDS else None
+    direction = "desc" if get.get("dir") == "desc" else "asc"
+    size = _int(get.get("size"), DEFAULT_PAGE_SIZE)
+    size = size if size in PAGE_SIZES else DEFAULT_PAGE_SIZE
+
+    videos = listing_videos(category, sort, direction)
+    pages = max(1, -(-videos.count() // size))
+    page = min(max(1, _int(get.get("page"), 1)), pages)
+    start, end = window(_int(get.get("start"), 1), pages)
+
+    def url(**over):
+        state = {"sort": sort, "dir": direction, "size": size, "page": 1, "start": 1, **over}
+        return "?" + urlencode({k: v for k, v in state.items() if v is not None})
+
+    offset = (page - 1) * size
     rows = [
-        {"video": v, "duration": format_duration(v.duration_seconds)}
-        for v in listing_videos(category)
+        {"n": offset + i, "video": v, "duration": format_duration(v.duration_seconds)}
+        for i, v in enumerate(videos[offset:offset + size], start=1)
     ]
-    return render(request, "catalog/listing.html", {"category": category, "rows": rows})
+    headers = [
+        {"label": label, "active": key == sort, "dir": direction,
+         "url": url(sort=key, dir=next_sort(sort, direction, key))}
+        for key, label in COLUMNS
+    ]
+    pager = {
+        "pages": pages,
+        # The arrows jump a whole window: page start-1 ends the previous window, end+1 starts the next.
+        "prev": url(page=start - 1, start=window(start - WINDOW, pages)[0]) if start > 1 else None,
+        "next": url(page=end + 1, start=end + 1) if end < pages else None,
+        "numbers": [
+            {"n": p, "current": p == page, "url": url(page=p, start=go_page(p, start, pages))}
+            for p in range(start, end + 1)
+        ],
+        "sizes": [{"n": n, "current": n == size, "url": url(size=n)} for n in PAGE_SIZES],
+    }
+    return render(request, "catalog/listing.html",
+                  {"category": category, "rows": rows, "headers": headers, "pager": pager})

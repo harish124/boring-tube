@@ -5,11 +5,11 @@
 <h2>{{ category.name }}</h2>
 {% if rows %}
 <table>
-<thead><tr><th>#</th><th>Title</th><th>Duration</th><th>Views</th><th>Likes</th><th>Uploaded</th></tr></thead>
+<thead><tr><th>#</th>{% for h in headers %}<th><a href="{{ h.url }}">{{ h.label }}{% if h.active %} {% if h.dir == "asc" %}&#9650;{% else %}&#9660;{% endif %}{% endif %}</a></th>{% endfor %}</tr></thead>
 <tbody>
 {% for r in rows %}
 <tr>
-  <td>{{ forloop.counter }}</td>
+  <td>{{ r.n }}</td>
   <td>{{ r.video.title }}</td>
   <td>{{ r.duration }}</td>
   <td>{{ r.video.views|intcomma }}</td>
@@ -19,6 +19,13 @@
 {% endfor %}
 </tbody>
 </table>
+<nav class="pager">
+{% if pager.prev %}<a href="{{ pager.prev }}">&lsaquo;</a>{% endif %}
+{% for p in pager.numbers %}{% if p.current %}<strong>{{ p.n }}</strong>{% else %}<a href="{{ p.url }}">{{ p.n }}</a>{% endif %} {% endfor %}
+{% if pager.next %}<a href="{{ pager.next }}">&rsaquo;</a>{% endif %}
+of {{ pager.pages }} &middot; Rows:
+{% for s in pager.sizes %}{% if s.current %}<strong>{{ s.n }}</strong>{% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %} {% endfor %}
+</nav>
 {% else %}
 <p>No videos in this category.</p>
 {% endif %}
