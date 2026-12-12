@@ -19,7 +19,8 @@ No linter can check these. A reviewer looks for each one.
 Mechanical rules run in a local, untracked pre-push hook (`.git/hooks/pre-push`):
 
 - no magic numbers outside a named constant (0, 1 and -1 are fine; `max_length=` style keywords are exempt)
-- no function over 50 lines
+- no function over 30 lines
+- no function with McCabe complexity over 10 (`ruff` rule `C901`)
 - `ruff check`
 - the Django test suite
 
