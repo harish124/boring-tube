@@ -1,0 +1,32 @@
+{% extends "catalog/base.html" %}
+{% load humanize %}
+{% block title %}{{ heading }} - boring-tube{% endblock %}
+{% block content %}
+<h2>{{ heading }}</h2>
+{% if rows %}
+<table>
+<thead><tr><th>#</th>{% for h in headers %}<th><a href="{{ h.url }}">{{ h.label }}{% if h.active %} {% if h.dir == "asc" %}&#9650;{% else %}&#9660;{% endif %}{% endif %}</a></th>{% endfor %}</tr></thead>
+<tbody>
+{% for r in rows %}
+<tr>
+  <td>{{ r.n }}</td>
+  <td><a href="{{ r.url }}">{{ r.video.title }}</a></td>
+  <td>{{ r.duration }}</td>
+  <td>{{ r.video.views|intcomma }}</td>
+  <td>{{ r.video.likes|intcomma }}</td>
+  <td>{{ r.video.uploaded_at|date:"Y-m-d" }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+<nav class="pager">
+{% if pager.prev %}<a href="{{ pager.prev }}">&lsaquo;</a>{% endif %}
+{% for p in pager.numbers %}{% if p.current %}<strong>{{ p.n }}</strong>{% else %}<a href="{{ p.url }}">{{ p.n }}</a>{% endif %} {% endfor %}
+{% if pager.next %}<a href="{{ pager.next }}">&rsaquo;</a>{% endif %}
+of {{ pager.pages }} &middot; Rows:
+{% for s in pager.sizes %}{% if s.current %}<strong>{{ s.n }}</strong>{% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %} {% endfor %}
+</nav>
+{% else %}
+<p>{{ empty }}</p>
+{% endif %}
+{% endblock %}

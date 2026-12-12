@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}boring-tube{% endblock %}</title>
+<script>
+// Apply the saved theme before first paint so there is no flash. localStorage only (no cookies); absent or blocked = follow the system.
+try { var saved = localStorage.getItem("theme"); if (saved) document.documentElement.setAttribute("data-theme", saved); } catch (e) {}
+</script>
+<style>
+:root { color-scheme: light dark; --bg:#fff; --fg:#1a1a1a; --mut:#666; --ln:#ddd; --bd:#999; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg:#16130f; --fg:#ece4d2; --mut:#a39a85; --ln:#3a352b; --bd:#6b6454; }
+}
+:root[data-theme="dark"] { color-scheme: dark; --bg:#16130f; --fg:#ece4d2; --mut:#a39a85; --ln:#3a352b; --bd:#6b6454; }
+:root[data-theme="light"] { color-scheme: light; }
+body { font: 16px/1.5 Georgia, serif; color: var(--fg); background: var(--bg); max-width: 52rem; margin: 2rem auto; padding: 0 1rem; }
+a { color: inherit; }
+header { position: relative; text-align: center; margin-bottom: 2rem; }
+#theme-toggle { position: absolute; top: 0; right: 0; font: inherit; padding: .25rem .6rem; border: 1px solid var(--bd); border-radius: 6px; background: var(--bg); color: var(--fg); cursor: pointer; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--ln); }
+th { color: var(--mut); }
+</style>
+</head>
+<body>
+<header><button id="theme-toggle" type="button" title="Toggle light/dark">Theme</button><h1><a href="/">boring-tube</a></h1><form action="{% url 'search' %}" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search titles"> <button type="submit">Search</button></form></header>
+{% block content %}{% endblock %}
+<script>
+(function () {
+  var root = document.documentElement;
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+    var next = dark ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("theme", next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>

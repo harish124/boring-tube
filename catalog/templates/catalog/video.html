@@ -1,0 +1,10 @@
+{% extends "catalog/base.html" %}
+{% load humanize %}
+{% block title %}{{ video.title }} - boring-tube{% endblock %}
+{% block content %}
+<p><a href="{{ back }}">&larr; Back</a></p>
+<h2>{{ video.title }}</h2>
+<iframe width="640" height="360" src="https://www.youtube-nocookie.com/embed/{{ video.youtube_id }}?loop=1&amp;playlist={{ video.youtube_id }}" title="{{ video.title }}" referrerpolicy="strict-origin-when-cross-origin" allow="fullscreen; picture-in-picture" allowfullscreen></iframe>
+<p>Uploaded {{ video.uploaded_at|date:"Y-m-d" }} &middot; {{ video.views|intcomma }} views &middot; {{ video.likes|intcomma }} likes</p>
+<div style="white-space: pre-wrap">{{ video.description }}</div>
+{% endblock %}
