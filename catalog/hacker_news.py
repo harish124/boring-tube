@@ -42,32 +42,41 @@ def _request_page(page: int, window: str = "") -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_stories(since: int | None = None, window: str = "") -> tuple[list[tuple[str, int]], list[int]]:
-    """((url, points) of every story matching the YouTube search, failed page numbers), after `since` or inside `window`. Page 0 failing raises: without it the page count is unknown."""
-    window = window or (f",created_at_i>{since}" if since is not None else "")
-    stories, failed, page, pages = [], [], 0, 1
+def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, int]], list[str]]:
+    """Stories of every result page of one slice, starting from its already fetched page 0."""
+    stories, failed, page, pages, body = [], [], 0, 1, probe
     while page < pages:
         try:
-            body = _request_page(page, window)
+            body = body or _request_page(page, window)
         except HackerNewsError as exc:
-            if page == 0:
-                raise
-            log.error("hacker news page %d failed, continuing with the rest: %s", page, exc)
-            failed.append(page)
+            log.error("hacker news slice %s page %d failed, continuing with the rest: %s", label, page, exc)
+            failed.append(f"{label} page {page}")
         else:
             stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
             pages = body.get("nbPages", 0)
-        page += 1
+        page, body = page + 1, None
     return stories, failed
 
 
-def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> tuple[list[tuple[str, int]], list[int]]:
-    """Full history: every story in [start, end) seconds, halving any slice Algolia would truncate."""
+def fetch_stories(since: int | None = None) -> tuple[list[tuple[str, int]], list[str]]:
+    """Stories after `since` (everything if None) and the failed pages; sliced so the result cap loses nothing."""
+    return fetch_all_stories(HN_EPOCH_SECONDS if since is None else since + 1)
+
+
+def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> tuple[list[tuple[str, int]], list[str]]:
+    """Every story in [start, end) seconds, halving any slice Algolia would truncate; failed pages name their slice."""
     end = end if end is not None else int(time.time()) + 1
-    window = f",created_at_i>={start},created_at_i<{end}"
-    if end - start > 1 and _request_page(0, window).get("nbHits", 0) > RESULT_CAP:
-        middle = start + (end - start) // HALVES
-        low, low_failed = fetch_all_stories(start, middle)
-        high, high_failed = fetch_all_stories(middle, end)
-        return low + high, low_failed + high_failed
-    return fetch_stories(window=window)
+    label, window = f"{start}-{end}", f",created_at_i>={start},created_at_i<{end}"
+    try:
+        probe = _request_page(0, window)
+    except HackerNewsError as exc:
+        log.error("hacker news slice %s page 0 failed, continuing with the rest: %s", label, exc)
+        return [], [f"{label} page 0"]
+    if probe.get("nbHits", 0) > RESULT_CAP:
+        if end - start > 1:
+            middle = start + (end - start) // HALVES
+            low, low_failed = fetch_all_stories(start, middle)
+            high, high_failed = fetch_all_stories(middle, end)
+            return low + high, low_failed + high_failed
+        log.warning("hacker news slice %s has more than %d stories and cannot be split; some are lost", label, RESULT_CAP)
+    return _read_pages(window, label, probe)

@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
-from catalog import hn_state
+from catalog import hacker_news, hn_state
 from catalog.models import MISCELLANEOUS, Category, Video
 from catalog.tests.test_youtube import FakeYouTube, item
 
@@ -28,7 +28,7 @@ def vid(number):
     return f"v{number:010d}"
 
 
-def story(url, points=100, created=0):
+def story(url, points=100, created=1160000000):
     return {"url": url, "points": points, "created_at_i": created}
 
 
@@ -47,10 +47,10 @@ class FakeAlgolia:
         query = parse_qs(urlparse(url).query)
         floor = int(re.search(r"points>=(\d+)", query["numericFilters"][0]).group(1))
         page = int(query.get("page", ["0"])[0])
-        since = re.search(r"created_at_i>(\d+)", query["numericFilters"][0])
+        since = re.search(r"created_at_i>=(\d+)", query["numericFilters"][0])
         hits = [hit for hit in self.pages[page] if hit["points"] >= floor
-                and (not since or hit["created_at_i"] > int(since.group(1)))]
-        return io.BytesIO(json.dumps({"hits": hits, "nbPages": len(self.pages)}).encode())
+                and (not since or hit["created_at_i"] >= int(since.group(1)))]
+        return io.BytesIO(json.dumps({"hits": hits, "nbHits": len(hits), "nbPages": len(self.pages)}).encode())
 
 
 class ImportHnTests(TestCase):
@@ -95,7 +95,7 @@ class ImportHnTests(TestCase):
         self.run_import(
             [story(watch("aaaaaaaaaaa")), story("https://youtu.be/bbbbbbbbbbb"),
              story(watch("ccccccccccc"), points=49), story("https://example.com/watch?v=ddddddddddd"),
-             {"title": "Ask HN: see youtube.com/watch?v=eeeeeeeeeee", "points": 300}],
+             {"title": "Ask HN: see youtube.com/watch?v=eeeeeeeeeee", "points": 300, "created_at_i": OLDEST}],
             [item(i) for i in ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd", "eeeeeeeeeee")],
         )
         self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa", "bbbbbbbbbbb"})
@@ -218,8 +218,36 @@ class ImportHnTests(TestCase):
         self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa"})
         self.assertEqual(self.remembered(), 1000)
 
+    def test_full_run_asks_for_page_zero_once_per_slice(self):
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], None, "--full")
+        self.assertEqual(sum("page=0" in url for url in self.algolia.urls), 1)
+
+    def test_summary_counts_only_rows_really_inserted(self):
+        real = FakeYouTube([item("aaaaaaaaaaa"), item("bbbbbbbbbbb")])
+
+        def raced(url, *a, **kw):
+            Video.objects.create(
+                youtube_id="aaaaaaaaaaa", category=Category.objects.get(name=MISCELLANEOUS), title="x",
+                uploaded_at=date(2019, 1, 1),
+            )
+            return real(url, *a, **kw)
+
+        summary, _ = self.run_import([story(watch("aaaaaaaaaaa")), story(watch("bbbbbbbbbbb"))], [], youtube_edge=raced)
+        self.assertIn("imported 1.", summary)
+
+    def test_missing_miscellaneous_fails_clearly_before_any_fetch(self):
+        Category.objects.filter(name=MISCELLANEOUS).update(name="Renamed")
+        algolia = mock.Mock()
+        with mock.patch("catalog.hacker_news.urlopen", algolia), self.assertRaisesMessage(CommandError, MISCELLANEOUS):
+            call_command("import_hn", stdout=StringIO())
+        algolia.assert_not_called()
+
+    def test_full_and_incremental_cannot_be_combined(self):
+        with self.assertRaisesMessage(CommandError, "not allowed"):
+            call_command("import_hn", "--full", "--incremental", stdout=StringIO())
+
     def test_video_in_overlap_is_not_imported_twice(self):
-        last_run = 10 * OVERLAP
+        last_run = OLDEST + 10 * OVERLAP
         stories = [story(watch("aaaaaaaaaaa"), created=last_run - 1)]
         self.run_incremental(stories, [item("aaaaaaaaaaa")], last_run)
         summary, _ = self.run_incremental(stories, [], last_run + 1)
@@ -266,6 +294,28 @@ class ImportHnTests(TestCase):
         self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa", "ccccccccccc"})
         self.run_import(pages, [item(i) for i in ids])
         self.assertEqual(self.misc_ids(), set(ids))
+
+
+class HnStateTests(TestCase):
+    def setUp(self):
+        state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(state_dir.cleanup)
+        self.state_file = os.path.join(state_dir.name, "hn_last_run")
+        env = mock.patch.dict(os.environ, {"HN_IMPORT_STATE_FILE": self.state_file})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_empty_or_corrupt_state_file_counts_as_never_run(self):
+        for text in ("", "garbage"):
+            with open(self.state_file, "w") as handle:
+                handle.write(text)
+            self.assertIsNone(hn_state.read_last_run())
+
+    def test_write_replaces_the_file_atomically(self):
+        with mock.patch("catalog.hn_state.os.replace", wraps=os.replace) as replace:
+            hn_state.write_last_run(123)
+        replace.assert_called_once()
+        self.assertEqual(hn_state.read_last_run(), 123)
 
 
 SLICE_CAP = 2  # stub Algolia returns at most this many hits per query, like the real cap
@@ -327,3 +377,43 @@ class FullHistoryTests(TestCase):
                 self.assertLogs("catalog.hacker_news", "ERROR"), self.assertRaises(CommandError):
             call_command("import_hn", full=True, stdout=StringIO())
         self.assertTrue(Video.objects.filter(youtube_id=vid(1)).exists())
+
+    def test_incremental_run_over_the_cap_is_sliced_so_no_story_is_lost(self):
+        ids = [vid(n) for n in range(5)]
+        stories = [dated(watch(i), OLDEST + n) for n, i in enumerate(ids)]
+        state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(state_dir.cleanup)
+        env = {"HN_IMPORT_STATE_FILE": os.path.join(state_dir.name, "hn_last_run")}
+        with mock.patch.dict(os.environ, env), mock.patch("catalog.hacker_news.urlopen", FakeSlicedAlgolia(stories)), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube([item(i) for i in ids])), \
+                mock.patch("catalog.hacker_news.RESULT_CAP", SLICE_CAP):
+            call_command("import_hn", incremental=True, stdout=StringIO())
+        self.assertEqual(Video.objects.count(), len(ids))
+
+    def test_failed_probe_is_recorded_names_its_slice_and_the_rest_still_imports(self):
+        recent = int(time.time()) - 100
+        stories = [dated(watch(vid(n)), OLDEST + n) for n in range(3)] + [dated(watch(vid(9)), recent)]
+        real, calls = FakeSlicedAlgolia(stories), []
+
+        def second_request_down(url, *a, **kw):
+            calls.append(url)
+            if len(calls) == 2:
+                raise URLError("down")
+            return real(url, *a, **kw)
+
+        with mock.patch("catalog.hacker_news.urlopen", second_request_down), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube([item(vid(9))])), \
+                mock.patch("catalog.hacker_news.RESULT_CAP", SLICE_CAP), \
+                self.assertLogs("catalog.hacker_news", "ERROR") as logs, self.assertRaises(CommandError):
+            call_command("import_hn", full=True, stdout=StringIO())
+        self.assertIn("slice", logs.output[0])
+        self.assertTrue(Video.objects.filter(youtube_id=vid(9)).exists())
+
+    def test_one_second_slice_over_the_cap_logs_a_warning(self):
+        stories = [dated(watch(vid(n)), OLDEST) for n in range(3)]
+        with mock.patch("catalog.hacker_news.urlopen", FakeSlicedAlgolia(stories)), \
+                mock.patch("catalog.hacker_news.RESULT_CAP", SLICE_CAP), \
+                self.assertLogs("catalog.hacker_news", "WARNING") as logs:
+            found, failed = hacker_news.fetch_all_stories(OLDEST, OLDEST + 1)
+        self.assertEqual((len(found), failed), (SLICE_CAP, []))
+        self.assertIn(str(OLDEST), logs.output[0])

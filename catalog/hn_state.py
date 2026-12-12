@@ -16,9 +16,12 @@ def state_path() -> Path:
 def read_last_run() -> int | None:
     try:
         return int(state_path().read_text())
-    except FileNotFoundError:
+    except (FileNotFoundError, ValueError):  # empty or corrupt counts as never run
         return None
 
 
 def write_last_run(timestamp: int) -> None:
-    state_path().write_text(str(timestamp))
+    path = state_path()
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(str(timestamp))
+    os.replace(temp, path)

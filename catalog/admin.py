@@ -8,6 +8,10 @@ from .models import MISCELLANEOUS, Category, Video
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
+    def get_readonly_fields(self, request, obj=None):
+        # The importer and delete protection find Miscellaneous by name, so the name is fixed.
+        return ("name",) if obj and obj.name == MISCELLANEOUS else ()
+
     def has_delete_permission(self, request, obj=None):
         # Without an object this gates bulk delete; the model signal still refuses Miscellaneous.
         return obj is None or obj.name != MISCELLANEOUS

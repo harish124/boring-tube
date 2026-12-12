@@ -57,8 +57,9 @@ class Command(BaseCommand):
     help = "Import Hacker News stories linking to YouTube into Miscellaneous."
 
     def add_arguments(self, parser):
-        parser.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
-        parser.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
+        mode.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
 
     @staticmethod
     def since(incremental: bool) -> int | None:
@@ -72,13 +73,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         started = int(time.time())
+        category = Category.objects.filter(name=MISCELLANEOUS).first()
+        if category is None:
+            raise CommandError(f"The built-in {MISCELLANEOUS} Category is missing; restore it before importing.")
         try:
             stories, failed_pages = self.fetch(options)
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids([url for url, _ in stories])
         points = highest_points(stories)
-        category = Category.objects.get(name=MISCELLANEOUS)
         imported, failed = self.import_batches(fresh, category, skipped, points)
         counts = ", ".join(f"{reason} {skipped[reason]}" for reason in SKIP_REASONS)
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
@@ -105,6 +108,7 @@ class Command(BaseCommand):
                     skipped[reason] += 1
                 else:
                     keep.append(build_video(video_id, found[video_id], category, points[video_id]))
+            before = Video.objects.count()
             Video.objects.bulk_create(keep, ignore_conflicts=True)
-            imported += len(keep)
+            imported += Video.objects.count() - before
         return imported, failed

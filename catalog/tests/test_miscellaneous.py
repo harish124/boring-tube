@@ -53,3 +53,10 @@ class MiscellaneousAdminTests(TestCase):
     def test_admin_delete_of_miscellaneous_does_not_remove_it(self):
         self.client.post(f"/admin/catalog/category/{self.misc.pk}/delete/", {"post": "yes"})
         self.assertTrue(Category.objects.filter(name=MISC).exists())
+
+    def test_owner_cannot_rename_miscellaneous_but_can_rename_others(self):
+        music = Category.objects.create(name="Music")
+        self.client.post(f"/admin/catalog/category/{self.misc.pk}/change/", {"name": "Other"})
+        self.client.post(f"/admin/catalog/category/{music.pk}/change/", {"name": "Songs"})
+        self.misc.refresh_from_db(), music.refresh_from_db()
+        self.assertEqual((self.misc.name, music.name), (MISC, "Songs"))
