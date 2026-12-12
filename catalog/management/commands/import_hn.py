@@ -58,16 +58,22 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
+        parser.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
 
     @staticmethod
     def since(incremental: bool) -> int | None:
         last_run = hn_state.read_last_run() if incremental else None
         return None if last_run is None else last_run - hn_state.OVERLAP_SECONDS
 
+    def fetch(self, options) -> tuple[list[tuple[str, int]], list[int]]:
+        if options["full"]:
+            return hacker_news.fetch_all_stories()
+        return hacker_news.fetch_stories(self.since(options["incremental"]))
+
     def handle(self, *args, **options):
         started = int(time.time())
         try:
-            stories, failed_pages = hacker_news.fetch_stories(self.since(options["incremental"]))
+            stories, failed_pages = self.fetch(options)
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids([url for url, _ in stories])
@@ -78,7 +84,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
         if failed or failed_pages:
             raise CommandError(f"failed hacker news pages {failed_pages}, videos.list batches {failed}")
-        hn_state.write_last_run(started)
+        if not options["full"]:  # a full run is not an incremental checkpoint
+            hn_state.write_last_run(started)
 
     def import_batches(self, ids: list[str], category: Category, skipped: Counter, points: dict[str, int]) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL

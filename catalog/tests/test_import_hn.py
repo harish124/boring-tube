@@ -4,6 +4,7 @@ import json
 import os
 import re
 import tempfile
+import time
 from datetime import date
 from io import StringIO
 from unittest import mock
@@ -265,3 +266,64 @@ class ImportHnTests(TestCase):
         self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa", "ccccccccccc"})
         self.run_import(pages, [item(i) for i in ids])
         self.assertEqual(self.misc_ids(), set(ids))
+
+
+SLICE_CAP = 2  # stub Algolia returns at most this many hits per query, like the real cap
+OLDEST = 1160000000  # shortly after Hacker News began (Oct 2006)
+
+
+def dated(url, created, points=100):
+    return {"url": url, "points": points, "created_at_i": created}
+
+
+class FakeSlicedAlgolia:
+    """Honours points and created_at_i filters but returns only SLICE_CAP hits per query."""
+
+    def __init__(self, stories):
+        self.stories, self.urls = stories, []
+
+    def __call__(self, url, *a, **kw):
+        self.urls.append(url)
+        filters = parse_qs(urlparse(url).query)["numericFilters"][0]
+        floor = int(re.search(r"points>=(\d+)", filters).group(1))
+        start = int(re.search(r"created_at_i>=(\d+)", filters).group(1))
+        end = int(re.search(r"created_at_i<(\d+)", filters).group(1))
+        found = [s for s in self.stories if s["points"] >= floor and start <= s["created_at_i"] < end]
+        body = {"hits": found[:SLICE_CAP], "nbHits": len(found), "nbPages": 1}
+        return io.BytesIO(json.dumps(body).encode())
+
+
+class FullHistoryTests(TestCase):
+    def setUp(self):
+        env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def run_full(self, stories, items):
+        with mock.patch("catalog.hacker_news.urlopen", FakeSlicedAlgolia(stories)), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube(items)), \
+                mock.patch("catalog.hacker_news.RESULT_CAP", SLICE_CAP):
+            call_command("import_hn", full=True, stdout=StringIO())
+
+    def test_full_mode_imports_every_story_even_when_one_query_is_capped(self):
+        recent = int(time.time()) - 100
+        ids = [vid(n) for n in range(5)]
+        times = [OLDEST, OLDEST + 1, OLDEST + 2, OLDEST + 3, recent]
+        stories = [dated(watch(i), t) for i, t in zip(ids, times)]
+        stories.append(dated(watch(vid(9)), OLDEST + 1, points=49))
+        self.run_full(stories, [item(i) for i in ids + [vid(9)]])
+        got = set(Video.objects.filter(category__name=MISCELLANEOUS).values_list("youtube_id", flat=True))
+        self.assertEqual(got, set(ids))
+
+    def test_full_mode_failed_slice_page_exits_non_zero_and_keeps_the_rest(self):
+        def second_page_down(url, *a, **kw):
+            if parse_qs(urlparse(url).query)["page"] == ["1"]:
+                raise URLError("down")
+            body = {"hits": [dated(watch(vid(1)), OLDEST)], "nbHits": 1, "nbPages": 2}
+            return io.BytesIO(json.dumps(body).encode())
+
+        with mock.patch("catalog.hacker_news.urlopen", second_page_down), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube([item(vid(1))])), \
+                self.assertLogs("catalog.hacker_news", "ERROR"), self.assertRaises(CommandError):
+            call_command("import_hn", full=True, stdout=StringIO())
+        self.assertTrue(Video.objects.filter(youtube_id=vid(1)).exists())
