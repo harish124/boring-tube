@@ -24,12 +24,22 @@ def skip_reason(details: youtube.VideoDetails | None) -> str | None:
     return None
 
 
-def build_video(video_id: str, details: youtube.VideoDetails, category: Category) -> Video:
+def build_video(video_id: str, details: youtube.VideoDetails, category: Category, points: int) -> Video:
     return Video(
         youtube_id=video_id, category=category, title=details.title, description=details.description,
         duration_seconds=details.duration_seconds, views=details.views, likes=details.likes,
-        uploaded_at=details.uploaded_at,
+        uploaded_at=details.uploaded_at, hn_points=points,
     )
+
+
+def highest_points(stories: list[tuple[str, int]]) -> dict[str, int]:
+    """Best points per video id across every post of it."""
+    best: dict[str, int] = {}
+    for url, points in stories:
+        video_id = youtube.extract_video_id(url)
+        if video_id:
+            best[video_id] = max(points, best.get(video_id, 0))
+    return best
 
 
 def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
@@ -49,20 +59,21 @@ class Command(BaseCommand):
         parser.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
 
     def handle(self, *args, **options):
-        fetch = hacker_news.fetch_all_story_urls if options["full"] else hacker_news.fetch_story_urls
+        fetch = hacker_news.fetch_all_stories if options["full"] else hacker_news.fetch_stories
         try:
-            urls = fetch()
+            stories = fetch()
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
-        found, fresh, skipped = new_ids(urls)
+        found, fresh, skipped = new_ids([url for url, _ in stories])
+        points = highest_points(stories)
         category = Category.objects.get(name=MISCELLANEOUS)
-        imported, failed = self.import_batches(fresh, category, skipped)
+        imported, failed = self.import_batches(fresh, category, skipped, points)
         counts = ", ".join(f"{reason} {skipped[reason]}" for reason in SKIP_REASONS)
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
         if failed:
             raise CommandError(f"{len(failed)} batch(es) failed: {failed}")
 
-    def import_batches(self, ids: list[str], category: Category, skipped: Counter) -> tuple[int, list[int]]:
+    def import_batches(self, ids: list[str], category: Category, skipped: Counter, points: dict[str, int]) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL
         imported, failed = 0, []
         for number, offset in enumerate(range(0, len(ids), step), start=1):
@@ -79,7 +90,7 @@ class Command(BaseCommand):
                 if reason:
                     skipped[reason] += 1
                 else:
-                    keep.append(build_video(video_id, found[video_id], category))
+                    keep.append(build_video(video_id, found[video_id], category, points[video_id]))
             Video.objects.bulk_create(keep, ignore_conflicts=True)
             imported += len(keep)
         return imported, failed

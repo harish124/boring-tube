@@ -40,22 +40,22 @@ def _request_page(page: int, window: str = "") -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_story_urls(window: str = "") -> list[str]:
-    """The URL of every story with at least MIN_POINTS points that matches the YouTube search."""
-    urls, page, pages = [], 0, 1
+def fetch_stories(window: str = "") -> list[tuple[str, int]]:
+    """(url, points) of every story with at least MIN_POINTS points that matches the YouTube search."""
+    stories, page, pages = [], 0, 1
     while page < pages:
         body = _request_page(page, window)
-        urls.extend(hit["url"] for hit in body.get("hits", []) if hit.get("url"))
+        stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
         pages = body.get("nbPages", 0)
         page += 1
-    return urls
+    return stories
 
 
-def fetch_all_story_urls(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> list[str]:
+def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> list[tuple[str, int]]:
     """Full history: every story in [start, end) seconds, halving any slice Algolia would truncate."""
     end = end if end is not None else int(time.time()) + 1
     window = f",created_at_i>={start},created_at_i<{end}"
     if end - start > 1 and _request_page(0, window).get("nbHits", 0) > RESULT_CAP:
         middle = start + (end - start) // HALVES
-        return fetch_all_story_urls(start, middle) + fetch_all_story_urls(middle, end)
-    return fetch_story_urls(window)
+        return fetch_all_stories(start, middle) + fetch_all_stories(middle, end)
+    return fetch_stories(window)
