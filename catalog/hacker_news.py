@@ -1,5 +1,6 @@
 """Narrow Hacker News client: reads story URLs from the Algolia search API (no key)."""
 import json
+import time
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -10,16 +11,22 @@ MIN_POINTS = 50
 # Algolia's maximum page size; fewer requests per run.
 HITS_PER_PAGE = 1000
 REQUEST_TIMEOUT_SECONDS = 10
+# Algolia serves at most 1000 hits per query however many pages; a slice above this is split in two.
+RESULT_CAP = 1000
+# A too-big slice is cut in half, so the number of requests grows only with the stories in each period.
+HALVES = 2
+# Shortly before the first Hacker News story (Oct 2006), so full history starts at the beginning.
+HN_EPOCH_SECONDS = 1160000000
 
 
 class HackerNewsError(Exception):
     """Hacker News could not be reached or answered with something unusable."""
 
 
-def _request_page(page: int) -> dict:
+def _request_page(page: int, window: str = "") -> dict:
     query = urlencode({
         "tags": "story",
-        "numericFilters": f"points>={MIN_POINTS}",
+        "numericFilters": f"points>={MIN_POINTS}{window}",
         # Prefix match on the url field: "youtu" covers youtube.com and youtu.be; callers re-check the host.
         "query": "youtu",
         "restrictSearchableAttributes": "url",
@@ -33,12 +40,22 @@ def _request_page(page: int) -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_story_urls() -> list[str]:
+def fetch_story_urls(window: str = "") -> list[str]:
     """The URL of every story with at least MIN_POINTS points that matches the YouTube search."""
     urls, page, pages = [], 0, 1
     while page < pages:
-        body = _request_page(page)
+        body = _request_page(page, window)
         urls.extend(hit["url"] for hit in body.get("hits", []) if hit.get("url"))
         pages = body.get("nbPages", 0)
         page += 1
     return urls
+
+
+def fetch_all_story_urls(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> list[str]:
+    """Full history: every story in [start, end) seconds, halving any slice Algolia would truncate."""
+    end = end if end is not None else int(time.time()) + 1
+    window = f",created_at_i>={start},created_at_i<{end}"
+    if end - start > 1 and _request_page(0, window).get("nbHits", 0) > RESULT_CAP:
+        middle = start + (end - start) // HALVES
+        return fetch_all_story_urls(start, middle) + fetch_all_story_urls(middle, end)
+    return fetch_story_urls(window)

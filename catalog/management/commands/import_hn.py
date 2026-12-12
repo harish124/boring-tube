@@ -45,9 +45,13 @@ def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
 class Command(BaseCommand):
     help = "Import Hacker News stories linking to YouTube into Miscellaneous."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
+
     def handle(self, *args, **options):
+        fetch = hacker_news.fetch_all_story_urls if options["full"] else hacker_news.fetch_story_urls
         try:
-            urls = hacker_news.fetch_story_urls()
+            urls = fetch()
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids(urls)
