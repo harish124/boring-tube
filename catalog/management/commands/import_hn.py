@@ -47,7 +47,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            urls = hacker_news.fetch_story_urls()
+            urls, failed_pages = hacker_news.fetch_story_urls()
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids(urls)
@@ -55,8 +55,8 @@ class Command(BaseCommand):
         imported, failed = self.import_batches(fresh, category, skipped)
         counts = ", ".join(f"{reason} {skipped[reason]}" for reason in SKIP_REASONS)
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
-        if failed:
-            raise CommandError(f"{len(failed)} batch(es) failed: {failed}")
+        if failed or failed_pages:
+            raise CommandError(f"failed hacker news pages {failed_pages}, videos.list batches {failed}")
 
     def import_batches(self, ids: list[str], category: Category, skipped: Counter) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL
