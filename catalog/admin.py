@@ -3,9 +3,14 @@ from django.core.exceptions import ImproperlyConfigured
 from django.contrib import admin
 
 from . import youtube
-from .models import Category, Video
+from .models import MISCELLANEOUS, Category, Video
 
-admin.site.register(Category)
+
+@admin.register(Category)
+class CategoryAdmin(admin.ModelAdmin):
+    def has_delete_permission(self, request, obj=None):
+        # Without an object this gates bulk delete; the model signal still refuses Miscellaneous.
+        return obj is None or obj.name != MISCELLANEOUS
 
 
 class AddVideoForm(forms.ModelForm):

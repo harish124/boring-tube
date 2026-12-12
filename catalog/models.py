@@ -1,4 +1,9 @@
 from django.db import models
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
+
+# Built-in Category created by migration 0003; it holds newly imported Videos and is never deleted.
+MISCELLANEOUS = "Miscellaneous"
 
 
 class Category(models.Model):
@@ -9,6 +14,12 @@ class Category(models.Model):
 
     def __str__(self):
         return self.name
+
+
+@receiver(pre_delete, sender=Category)
+def refuse_miscellaneous_delete(sender, instance, **kwargs):
+    if instance.name == MISCELLANEOUS:
+        raise models.ProtectedError("Miscellaneous is built in and cannot be deleted.", {instance})
 
 
 class Video(models.Model):
