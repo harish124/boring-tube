@@ -206,3 +206,25 @@ class ImportHnTests(TestCase):
         summary, _ = self.run_incremental(stories, [], last_run + 1)
         self.assertEqual(Video.objects.filter(youtube_id="aaaaaaaaaaa").count(), 1)
         self.assertIn("already_in_catalog 1", summary)
+
+    def test_imported_video_stores_the_highest_points_of_its_posts(self):
+        self.run_import(
+            [story(watch("aaaaaaaaaaa"), 80), story("https://youtu.be/aaaaaaaaaaa", 300), story(watch("aaaaaaaaaaa"), 120)],
+            [item("aaaaaaaaaaa")],
+        )
+        self.assertEqual(Video.objects.get().hn_points, 300)
+
+    def test_hand_added_video_has_no_points(self):
+        video = Video.objects.create(
+            youtube_id="aaaaaaaaaaa", category=Category.objects.get(name=MISCELLANEOUS), title="x",
+            uploaded_at=date(2019, 1, 1),
+        )
+        self.assertIsNone(video.hn_points)
+
+    def test_later_import_does_not_change_stored_points(self):
+        Video.objects.create(
+            youtube_id="aaaaaaaaaaa", category=Category.objects.get(name=MISCELLANEOUS), title="x",
+            uploaded_at=date(2019, 1, 1), hn_points=77,
+        )
+        self.run_import([story(watch("aaaaaaaaaaa"), 500)], [])
+        self.assertEqual(Video.objects.get().hn_points, 77)

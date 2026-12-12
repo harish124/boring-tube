@@ -34,12 +34,12 @@ def _request_page(page: int, since: int | None = None) -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_story_urls(since: int | None = None) -> list[str]:
-    """URLs of stories with at least MIN_POINTS points matching the YouTube search, posted after `since` if given."""
-    urls, page, pages = [], 0, 1
+def fetch_stories(since: int | None = None) -> list[tuple[str, int]]:
+    """(url, points) of stories with at least MIN_POINTS points matching the YouTube search, after `since` if given."""
+    stories, page, pages = [], 0, 1
     while page < pages:
         body = _request_page(page, since)
-        urls.extend(hit["url"] for hit in body.get("hits", []) if hit.get("url"))
+        stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
         pages = body.get("nbPages", 0)
         page += 1
-    return urls
+    return stories

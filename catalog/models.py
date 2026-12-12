@@ -32,6 +32,8 @@ class Video(models.Model):
     views = models.PositiveBigIntegerField(default=0)
     likes = models.PositiveBigIntegerField(default=0)
     uploaded_at = models.DateField()
+    # Hacker News points at import (highest across posts); empty for hand-added Videos. Stored only, never shown.
+    hn_points = models.PositiveIntegerField(null=True, blank=True)
     # Owner's manual hide; only the owner changes it.
     hidden = models.BooleanField(default=False)
     # Set by refresh_videos when YouTube no longer serves the video (deleted, private, not embeddable).
