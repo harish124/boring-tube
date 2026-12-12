@@ -1,10 +1,11 @@
 """Import Hacker News stories that link to YouTube into Miscellaneous (videos.list only, never search.list)."""
 import logging
+import time
 from collections import Counter
 
 from django.core.management.base import BaseCommand, CommandError
 
-from catalog import hacker_news, youtube
+from catalog import hacker_news, hn_state, youtube
 from catalog.models import MISCELLANEOUS, Category, Video
 
 log = logging.getLogger("catalog.import_hn")
@@ -55,9 +56,18 @@ def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
 class Command(BaseCommand):
     help = "Import Hacker News stories linking to YouTube into Miscellaneous."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
+
+    @staticmethod
+    def since(incremental: bool) -> int | None:
+        last_run = hn_state.read_last_run() if incremental else None
+        return None if last_run is None else last_run - hn_state.OVERLAP_SECONDS
+
     def handle(self, *args, **options):
+        started = int(time.time())
         try:
-            stories, failed_pages = hacker_news.fetch_stories()
+            stories, failed_pages = hacker_news.fetch_stories(self.since(options["incremental"]))
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids([url for url, _ in stories])
@@ -68,6 +78,7 @@ class Command(BaseCommand):
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
         if failed or failed_pages:
             raise CommandError(f"failed hacker news pages {failed_pages}, videos.list batches {failed}")
+        hn_state.write_last_run(started)
 
     def import_batches(self, ids: list[str], category: Category, skipped: Counter, points: dict[str, int]) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL
