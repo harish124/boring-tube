@@ -178,3 +178,22 @@ class ImportHnTests(TestCase):
         )
         self.run_import([story(watch("aaaaaaaaaaa"), 500)], [])
         self.assertEqual(Video.objects.get().hn_points, 77)
+
+    def test_failed_algolia_page_is_logged_and_later_pages_still_import_then_rerun_gets_it(self):
+        ids = ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc")
+        pages = [[story(watch(i))] for i in ids]
+        healthy = FakeAlgolia(pages)
+
+        def page_two_down(url, *a, **kw):
+            if parse_qs(urlparse(url).query)["page"] == ["1"]:
+                raise URLError("down")
+            return healthy(url, *a, **kw)
+
+        edge = FakeYouTube([item(i) for i in ids])
+        with self.assertLogs("catalog.hacker_news", "ERROR") as logs, self.assertRaises(CommandError):
+            with mock.patch("catalog.hacker_news.urlopen", page_two_down), mock.patch("catalog.youtube.urlopen", edge):
+                call_command("import_hn", stdout=StringIO())
+        self.assertIn("page 1", logs.output[0])
+        self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa", "ccccccccccc"})
+        self.run_import(pages, [item(i) for i in ids])
+        self.assertEqual(self.misc_ids(), set(ids))

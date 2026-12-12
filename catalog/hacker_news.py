@@ -1,9 +1,11 @@
 """Narrow Hacker News client: reads story URLs from the Algolia search API (no key)."""
 import json
+import logging
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+log = logging.getLogger("catalog.hacker_news")
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 # Stories below this score are mostly noise; 50 keeps only links the community valued.
 MIN_POINTS = 50
@@ -33,12 +35,19 @@ def _request_page(page: int) -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_stories() -> list[tuple[str, int]]:
-    """(url, points) of every story with at least MIN_POINTS points that matches the YouTube search."""
-    stories, page, pages = [], 0, 1
+def fetch_stories() -> tuple[list[tuple[str, int]], list[int]]:
+    """((url, points) of every story matching the YouTube search, failed page numbers). Page 0 failing raises: without it the page count is unknown."""
+    stories, failed, page, pages = [], [], 0, 1
     while page < pages:
-        body = _request_page(page)
-        stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
-        pages = body.get("nbPages", 0)
+        try:
+            body = _request_page(page)
+        except HackerNewsError as exc:
+            if page == 0:
+                raise
+            log.error("hacker news page %d failed, continuing with the rest: %s", page, exc)
+            failed.append(page)
+        else:
+            stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
+            pages = body.get("nbPages", 0)
         page += 1
-    return stories
+    return stories, failed
