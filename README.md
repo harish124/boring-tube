@@ -32,3 +32,15 @@ Schedule it at least every 30 days (YouTube's limit on keeping stored data). Wee
 ```
 0 3 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py refresh_videos
 ```
+
+## Hacker News import
+
+`import_hn` adds Hacker News stories that link to YouTube into Miscellaneous. `--incremental` asks only for stories since the last successful run (minus a one-day overlap; repeats are dropped by video id). The run time is kept in `hn_last_run` (override with `HN_IMPORT_STATE_FILE`) and moves forward only when a run finishes without errors. Weekly cron example:
+
+```
+0 4 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py import_hn --incremental
+```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free to read, run and learn from; commercial use needs the owner's permission.

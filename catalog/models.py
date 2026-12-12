@@ -1,4 +1,9 @@
 from django.db import models
+from django.db.models.signals import pre_delete
+from django.dispatch import receiver
+
+# Built-in Category created by migration 0003; it holds newly imported Videos and is never deleted.
+MISCELLANEOUS = "Miscellaneous"
 
 
 class Category(models.Model):
@@ -11,6 +16,12 @@ class Category(models.Model):
         return self.name
 
 
+@receiver(pre_delete, sender=Category)
+def refuse_miscellaneous_delete(sender, instance, **kwargs):
+    if instance.name == MISCELLANEOUS:
+        raise models.ProtectedError("Miscellaneous is built in and cannot be deleted.", {instance})
+
+
 class Video(models.Model):
     youtube_id = models.CharField(max_length=20, unique=True)
     # Deleting a Category with Videos is blocked: the owner moves them first.
@@ -21,6 +32,8 @@ class Video(models.Model):
     views = models.PositiveBigIntegerField(default=0)
     likes = models.PositiveBigIntegerField(default=0)
     uploaded_at = models.DateField()
+    # Hacker News points at import (highest across posts); empty for hand-added Videos. Stored only, never shown.
+    hn_points = models.PositiveIntegerField(null=True, blank=True)
     # Owner's manual hide; only the owner changes it.
     hidden = models.BooleanField(default=False)
     # Set by refresh_videos when YouTube no longer serves the video (deleted, private, not embeddable).
