@@ -65,16 +65,16 @@ def _url_builder(query, sort, direction, size):
     """A function that builds a Listing URL from the current state, overridden by keyword arguments."""
     def url(**over):
         state = {"q": query or None, "sort": sort, "dir": direction, "size": size, "page": 1, "start": 1, **over}
-        return "?" + urlencode({k: v for k, v in state.items() if v is not None})
+        return "?" + urlencode({key: value for key, value in state.items() if value is not None})
     return url
 
 
 def _rows(request, page_videos, offset):
     back = urlencode({"back": request.get_full_path()})
     return [
-        {"n": offset + i, "video": v, "url": reverse("video", args=[v.pk]) + "?" + back,
-         "duration": format_duration(v.duration_seconds)}
-        for i, v in enumerate(page_videos, start=1)
+        {"n": offset + number, "video": video, "url": reverse("video", args=[video.pk]) + "?" + back,
+         "duration": format_duration(video.duration_seconds)}
+        for number, video in enumerate(page_videos, start=1)
     ]
 
 
@@ -93,10 +93,10 @@ def _pager(url, pages, page, start, end, size):
         "prev": url(page=start - 1, start=window(start - WINDOW, pages)[0]) if start > 1 else None,
         "next": url(page=end + 1, start=end + 1) if end < pages else None,
         "numbers": [
-            {"n": p, "current": p == page, "url": url(page=p, start=go_page(p, start, pages))}
-            for p in range(start, end + 1)
+            {"n": number, "current": number == page, "url": url(page=number, start=go_page(number, start, pages))}
+            for number in range(start, end + 1)
         ],
-        "sizes": [{"n": n, "current": n == size, "url": url(size=n)} for n in PAGE_SIZES],
+        "sizes": [{"n": option, "current": option == size, "url": url(size=option)} for option in PAGE_SIZES],
     }
 
 
