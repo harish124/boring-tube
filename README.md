@@ -5,7 +5,7 @@ A deliberately boring way to find and watch YouTube videos. Django, server-rende
 ## Run
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install .
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser   # the owner
 .venv/bin/python manage.py runserver         # admin at /admin/

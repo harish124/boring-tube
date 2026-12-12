@@ -18,22 +18,22 @@ class Command(BaseCommand):
         videos = list(Video.objects.all())
         step = youtube.MAX_IDS_PER_CALL
         failed = []
-        for n, i in enumerate(range(0, len(videos), step), start=1):
-            batch = videos[i:i + step]
+        for batch_number, offset in enumerate(range(0, len(videos), step), start=1):
+            batch = videos[offset:offset + step]
             try:
-                found = youtube.fetch_details([v.youtube_id for v in batch])
+                found = youtube.fetch_details([video.youtube_id for video in batch])
             except youtube.YouTubeError as exc:
-                log.error("refresh batch %d failed (%d videos, first id %s): %s", n, len(batch), batch[0].youtube_id, exc)
-                failed.append(n)
+                log.error("refresh batch %d failed (%d videos, first id %s): %s", batch_number, len(batch), batch[0].youtube_id, exc)
+                failed.append(batch_number)
                 continue
-            for v in batch:
-                d = found.get(v.youtube_id)
-                if d is None or not d.embeddable:
-                    v.unavailable = True
+            for video in batch:
+                details = found.get(video.youtube_id)
+                if details is None or not details.embeddable:
+                    video.unavailable = True
                 else:
-                    v.title, v.description = d.title, d.description
-                    v.duration_seconds, v.views, v.likes = d.duration_seconds, d.views, d.likes
-                    v.uploaded_at, v.unavailable = d.uploaded_at, False
+                    video.title, video.description = details.title, details.description
+                    video.duration_seconds, video.views, video.likes = details.duration_seconds, details.views, details.likes
+                    video.uploaded_at, video.unavailable = details.uploaded_at, False
             with transaction.atomic():
                 Video.objects.bulk_update(batch, UPDATED_FIELDS)
         self.stdout.write(f"Refreshed {len(videos)} videos.")

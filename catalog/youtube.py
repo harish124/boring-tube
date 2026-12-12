@@ -1,8 +1,4 @@
-"""Narrow YouTube client: details for up to 50 video ids via one videos.list call.
-
-The refresh job reuses fetch_details. search.list is never used. The API key is
-read from the YOUTUBE_API_KEY environment variable and stays on the server.
-"""
+"""Narrow YouTube client: one videos.list call per batch of ids; search.list is never used."""
 import json
 import os
 import re
@@ -46,8 +42,8 @@ class VideoDetails:
 
 
 def _seconds(iso_duration: str) -> int:
-    d, h, m, s = (int(x or 0) for x in DURATION_RE.match(iso_duration).groups())
-    return (d * HOURS_PER_DAY + h) * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s
+    days, hours, minutes, seconds = (int(part or 0) for part in DURATION_RE.match(iso_duration).groups())
+    return (days * HOURS_PER_DAY + hours) * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds
 
 
 def _request_items(ids: list[str]) -> list[dict]:
@@ -88,9 +84,9 @@ def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
     if not ids:
         return {}
     return {
-        i["id"]: _to_details(i)
-        for i in _request_items(ids)
-        if i.get("status", {}).get("privacyStatus") == "public"
+        item["id"]: _to_details(item)
+        for item in _request_items(ids)
+        if item.get("status", {}).get("privacyStatus") == "public"
     }
 
 
@@ -100,17 +96,17 @@ def extract_video_id(url: str) -> str | None:
     if "://" not in url:
         url = "https://" + url
     try:
-        p = urlparse(url)
+        parts = urlparse(url)
     except ValueError:
         return None
-    if p.hostname in ("youtu.be", "www.youtu.be"):
-        cand = p.path.lstrip("/")
-    elif p.hostname in YOUTUBE_HOSTS:
-        if p.path == "/watch":
-            cand = (parse_qs(p.query).get("v") or [""])[0]
+    if parts.hostname in ("youtu.be", "www.youtu.be"):
+        cand = parts.path.lstrip("/")
+    elif parts.hostname in YOUTUBE_HOSTS:
+        if parts.path == "/watch":
+            cand = (parse_qs(parts.query).get("v") or [""])[0]
         else:
-            m = re.match(r"^/(?:shorts|embed|live)/([^/]+)", p.path)
-            cand = m.group(1) if m else ""
+            match = re.match(r"^/(?:shorts|embed|live)/([^/]+)", parts.path)
+            cand = match.group(1) if match else ""
     else:
         return None
     return cand if VIDEO_ID_RE.match(cand) else None
