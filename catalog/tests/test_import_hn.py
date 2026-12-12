@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import tempfile
 from datetime import date
 from io import StringIO
 from unittest import mock
@@ -12,20 +13,22 @@ from urllib.parse import parse_qs, urlparse
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
+from catalog import hn_state
 from catalog.models import MISCELLANEOUS, Category, Video
 from catalog.tests.test_youtube import FakeYouTube, item
 
 MANY_VIDEOS = 120  # three videos.list batches: 50 + 50 + 20
 FAILED_RUN_IMPORTED = 10  # the two later batches of a 60-video run when batch 1 fails
 FAILED_RUN_TOTAL = 60
+OVERLAP = hn_state.OVERLAP_SECONDS
 
 
 def vid(number):
     return f"v{number:010d}"
 
 
-def story(url, points=100):
-    return {"url": url, "points": points}
+def story(url, points=100, created=0):
+    return {"url": url, "points": points, "created_at_i": created}
 
 
 def watch(video_id):
@@ -43,23 +46,37 @@ class FakeAlgolia:
         query = parse_qs(urlparse(url).query)
         floor = int(re.search(r"points>=(\d+)", query["numericFilters"][0]).group(1))
         page = int(query.get("page", ["0"])[0])
-        hits = [hit for hit in self.pages[page] if hit["points"] >= floor]
+        since = re.search(r"created_at_i>(\d+)", query["numericFilters"][0])
+        hits = [hit for hit in self.pages[page] if hit["points"] >= floor
+                and (not since or hit["created_at_i"] > int(since.group(1)))]
         return io.BytesIO(json.dumps({"hits": hits, "nbPages": len(self.pages)}).encode())
 
 
 class ImportHnTests(TestCase):
     def setUp(self):
-        env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
+        state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(state_dir.cleanup)
+        self.state_file = os.path.join(state_dir.name, "hn_last_run")
+        env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key", "HN_IMPORT_STATE_FILE": self.state_file})
         env.start()
         self.addCleanup(env.stop)
 
-    def run_import(self, stories, items, youtube_edge=None):
+    def run_import(self, stories, items, youtube_edge=None, *flags):
         algolia = FakeAlgolia(stories if isinstance(stories[0], list) else [stories])
         edge = youtube_edge or FakeYouTube(items)
         out = StringIO()
         with mock.patch("catalog.hacker_news.urlopen", algolia), mock.patch("catalog.youtube.urlopen", edge):
-            call_command("import_hn", stdout=out)
+            call_command("import_hn", *flags, stdout=out)
+        self.algolia = algolia
         return out.getvalue(), edge
+
+    def run_incremental(self, stories, items, now, youtube_edge=None):
+        with mock.patch("time.time", return_value=now):
+            return self.run_import(stories, items, youtube_edge, "--incremental")
+
+    def remembered(self):
+        with open(self.state_file) as handle:
+            return int(handle.read())
 
     def misc_ids(self):
         return set(Video.objects.filter(category__name=MISCELLANEOUS).values_list("youtube_id", flat=True))
@@ -156,3 +173,36 @@ class ImportHnTests(TestCase):
         self.assertEqual(len(self.misc_ids()), FAILED_RUN_IMPORTED)
         self.run_import([story(watch(i)) for i in ids], [item(i) for i in ids])
         self.assertEqual(Video.objects.count(), FAILED_RUN_TOTAL)
+
+    def test_incremental_run_requests_only_stories_since_last_run_minus_overlap(self):
+        last_run, now = 10 * OVERLAP, 11 * OVERLAP
+        with open(self.state_file, "w") as handle:
+            handle.write(str(last_run))
+        self.run_incremental(
+            [story(watch("aaaaaaaaaaa"), created=last_run - OVERLAP),
+             story(watch("bbbbbbbbbbb"), created=last_run - OVERLAP + 1)],
+            [item("bbbbbbbbbbb")], now,
+        )
+        self.assertEqual(self.misc_ids(), {"bbbbbbbbbbb"})
+        self.assertEqual(self.remembered(), now)
+
+    def test_first_incremental_run_without_remembered_time_asks_for_everything(self):
+        self.run_incremental([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], 5 * OVERLAP)
+        self.assertEqual(self.misc_ids(), {"aaaaaaaaaaa"})
+        self.assertEqual(self.remembered(), 5 * OVERLAP)
+
+    def test_failed_run_does_not_advance_remembered_time(self):
+        with open(self.state_file, "w") as handle:
+            handle.write("1000")
+        down = mock.Mock(side_effect=URLError("down"))
+        with self.assertLogs("catalog.import_hn", "ERROR"), self.assertRaises(CommandError):
+            self.run_incremental([story(watch("aaaaaaaaaaa"), created=2000)], [], 9 * OVERLAP, youtube_edge=down)
+        self.assertEqual(self.remembered(), 1000)
+
+    def test_video_in_overlap_is_not_imported_twice(self):
+        last_run = 10 * OVERLAP
+        stories = [story(watch("aaaaaaaaaaa"), created=last_run - 1)]
+        self.run_incremental(stories, [item("aaaaaaaaaaa")], last_run)
+        summary, _ = self.run_incremental(stories, [], last_run + 1)
+        self.assertEqual(Video.objects.filter(youtube_id="aaaaaaaaaaa").count(), 1)
+        self.assertIn("already_in_catalog 1", summary)

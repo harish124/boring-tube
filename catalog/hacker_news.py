@@ -16,10 +16,11 @@ class HackerNewsError(Exception):
     """Hacker News could not be reached or answered with something unusable."""
 
 
-def _request_page(page: int) -> dict:
+def _request_page(page: int, since: int | None = None) -> dict:
+    filters = f"points>={MIN_POINTS}" + (f",created_at_i>{since}" if since is not None else "")
     query = urlencode({
         "tags": "story",
-        "numericFilters": f"points>={MIN_POINTS}",
+        "numericFilters": filters,
         # Prefix match on the url field: "youtu" covers youtube.com and youtu.be; callers re-check the host.
         "query": "youtu",
         "restrictSearchableAttributes": "url",
@@ -33,11 +34,11 @@ def _request_page(page: int) -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def fetch_story_urls() -> list[str]:
-    """The URL of every story with at least MIN_POINTS points that matches the YouTube search."""
+def fetch_story_urls(since: int | None = None) -> list[str]:
+    """URLs of stories with at least MIN_POINTS points matching the YouTube search, posted after `since` if given."""
     urls, page, pages = [], 0, 1
     while page < pages:
-        body = _request_page(page)
+        body = _request_page(page, since)
         urls.extend(hit["url"] for hit in body.get("hits", []) if hit.get("url"))
         pages = body.get("nbPages", 0)
         page += 1
