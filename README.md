@@ -40,3 +40,7 @@ Schedule it at least every 30 days (YouTube's limit on keeping stored data). Wee
 ```
 0 4 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py import_hn --incremental
 ```
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free to read, run and learn from; commercial use needs the owner's permission.
