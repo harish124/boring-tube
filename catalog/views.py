@@ -52,22 +52,42 @@ def _listing(request, category, heading, empty, query):
     page = min(max(1, _int(get.get("page"), 1)), pages)
     start, end = window(_int(get.get("start"), 1), pages)
 
+    url = _url_builder(query, sort, direction, size)
+    offset = (page - 1) * size
+    rows = _rows(request, videos[offset:offset + size], offset)
+    headers = _headers(url, sort, direction)
+    pager = _pager(url, pages, page, start, end, size)
+    return render(request, "catalog/listing.html",
+                  {"heading": heading, "empty": empty, "q": query or "", "rows": rows, "headers": headers, "pager": pager})
+
+
+def _url_builder(query, sort, direction, size):
+    """A function that builds a Listing URL from the current state, overridden by keyword arguments."""
     def url(**over):
         state = {"q": query or None, "sort": sort, "dir": direction, "size": size, "page": 1, "start": 1, **over}
         return "?" + urlencode({k: v for k, v in state.items() if v is not None})
+    return url
 
-    offset = (page - 1) * size
-    rows = [
-        {"n": offset + i, "video": v, "url": reverse("video", args=[v.pk]) + "?" + urlencode({"back": request.get_full_path()}),
+
+def _rows(request, page_videos, offset):
+    back = urlencode({"back": request.get_full_path()})
+    return [
+        {"n": offset + i, "video": v, "url": reverse("video", args=[v.pk]) + "?" + back,
          "duration": format_duration(v.duration_seconds)}
-        for i, v in enumerate(videos[offset:offset + size], start=1)
+        for i, v in enumerate(page_videos, start=1)
     ]
-    headers = [
+
+
+def _headers(url, sort, direction):
+    return [
         {"label": label, "active": key == sort, "dir": direction,
          "url": url(sort=key, dir=next_sort(sort, direction, key))}
         for key, label in COLUMNS
     ]
-    pager = {
+
+
+def _pager(url, pages, page, start, end, size):
+    return {
         "pages": pages,
         # The arrows jump a whole window: page start-1 ends the previous window, end+1 starts the next.
         "prev": url(page=start - 1, start=window(start - WINDOW, pages)[0]) if start > 1 else None,
@@ -78,8 +98,6 @@ def _listing(request, category, heading, empty, query):
         ],
         "sizes": [{"n": n, "current": n == size, "url": url(size=n)} for n in PAGE_SIZES],
     }
-    return render(request, "catalog/listing.html",
-                  {"heading": heading, "empty": empty, "q": query or "", "rows": rows, "headers": headers, "pager": pager})
 
 
 def video(request, video_id):

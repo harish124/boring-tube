@@ -50,12 +50,8 @@ def _seconds(iso_duration: str) -> int:
     return (d * HOURS_PER_DAY + h) * SECONDS_PER_HOUR + m * SECONDS_PER_MINUTE + s
 
 
-def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
-    """Details of the public videos among ids; missing or non-public ids are absent."""
-    if len(ids) > MAX_IDS_PER_CALL:
-        raise ValueError(f"at most {MAX_IDS_PER_CALL} ids per call")
-    if not ids:
-        return {}
+def _request_items(ids: list[str]) -> list[dict]:
+    """The raw `items` of one videos.list call for ids."""
     key = os.environ.get(API_KEY_ENV)
     if not key:
         raise ImproperlyConfigured(f"{API_KEY_ENV} is not set")
@@ -67,20 +63,33 @@ def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
     })
     try:
         with urlopen(f"{VIDEOS_LIST_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
-            items = json.load(resp)["items"]
+            return json.load(resp)["items"]
     except (URLError, OSError, ValueError, KeyError) as exc:  # HTTPError is a URLError
         raise YouTubeError(f"videos.list failed: {exc!r}") from exc
+
+
+def _to_details(item: dict) -> VideoDetails:
+    stats = item.get("statistics", {})
+    return VideoDetails(
+        title=item["snippet"]["title"],
+        description=item["snippet"].get("description", ""),
+        duration_seconds=_seconds(item["contentDetails"]["duration"]),
+        views=int(stats.get("viewCount", 0)),
+        likes=int(stats.get("likeCount", 0)),
+        uploaded_at=date.fromisoformat(item["snippet"]["publishedAt"][:ISO_DATE_LENGTH]),
+        embeddable=bool(item.get("status", {}).get("embeddable", False)),
+    )
+
+
+def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
+    """Details of the public videos among ids; missing or non-public ids are absent."""
+    if len(ids) > MAX_IDS_PER_CALL:
+        raise ValueError(f"at most {MAX_IDS_PER_CALL} ids per call")
+    if not ids:
+        return {}
     return {
-        i["id"]: VideoDetails(
-            title=i["snippet"]["title"],
-            description=i["snippet"].get("description", ""),
-            duration_seconds=_seconds(i["contentDetails"]["duration"]),
-            views=int(i.get("statistics", {}).get("viewCount", 0)),
-            likes=int(i.get("statistics", {}).get("likeCount", 0)),
-            uploaded_at=date.fromisoformat(i["snippet"]["publishedAt"][:ISO_DATE_LENGTH]),
-            embeddable=bool(i.get("status", {}).get("embeddable", False)),
-        )
-        for i in items
+        i["id"]: _to_details(i)
+        for i in _request_items(ids)
         if i.get("status", {}).get("privacyStatus") == "public"
     }
 
