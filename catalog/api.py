@@ -9,6 +9,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from catalog.models import Category, ImportToken, ParkedVideo, Video
+from contract import upload
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +39,6 @@ def categories(request):
 
 # The Feeder asks for ids in pages this big; a full page carries a cursor to the next one.
 KNOWN_IDS_PAGE_SIZE = 1000
-# Same limit as the Feeder: from this many skips a LABEL_SKIPPED id stays parked.
-MAX_LABEL_SKIPS = 3
 
 
 @require_import_token
@@ -48,7 +47,7 @@ def known_ids(request):
     after = request.GET.get("after", "")
     # A LABEL_SKIPPED row below the attempt limit is not final: the job may still retry that id.
     final_parked = ParkedVideo.objects.exclude(
-        error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=MAX_LABEL_SKIPS)
+        error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=upload.MAX_LABEL_SKIPS)
     known, parked = (
         queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
         for queryset in (Video.objects, final_parked)
@@ -60,22 +59,12 @@ def known_ids(request):
     return JsonResponse({"ids": page, "next": page[-1] if has_more else None})
 
 
-MAX_ROWS_PER_UPLOAD = 50  # per list, so one call stays a short database transaction
-# `hidden` is the owner's alone and is never taken from a row.
-VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points")
-# A refresh may also flag a Video YouTube no longer serves; a new Video always starts available.
-UPDATE_FIELDS = VIDEO_FIELDS + ("unavailable",)
-PARKED_FIELDS = ("error_code", "attempts")
 HTTP_BAD_REQUEST = 400
 HTTP_METHOD_NOT_ALLOWED = 405
 
 
 def _error(message, status):
     return JsonResponse({"error": message}, status=status)
-
-
-def _fields(row, names):
-    return {name: row[name] for name in names if name in row}
 
 
 def _category_named(name):
@@ -87,7 +76,7 @@ def _category_named(name):
 
 def _update_video(video, row):
     """Apply the fields present in row to a stored Video, writing only those columns. Raises ValidationError."""
-    changes = _fields(row, UPDATE_FIELDS)
+    changes = upload.update_values(row)
     if "category" in row:
         changes["category"] = _category_named(row["category"])
     for name, value in changes.items():
@@ -102,7 +91,7 @@ def _store_video(row):
     if existing is not None:
         return _update_video(existing, row)
     video = Video(youtube_id=row.get("youtube_id"), category=_category_named(row.get("category")),
-                  **_fields(row, VIDEO_FIELDS))
+                  **upload.video_values(row))
     video.full_clean(validate_unique=False)
     try:
         logger.debug("trying: video.save()")
@@ -113,7 +102,7 @@ def _store_video(row):
 
 def _store_parked(row):
     """Save one ParkedVideo row; an already parked id is kept as is. Raises ValidationError."""
-    parked = ParkedVideo(youtube_id=row.get("youtube_id"), **_fields(row, PARKED_FIELDS))
+    parked = ParkedVideo(youtube_id=row.get("youtube_id"), **upload.parked_values(row))
     parked.full_clean(validate_unique=False)
     row, created = ParkedVideo.objects.get_or_create(
         youtube_id=parked.youtube_id,
@@ -152,7 +141,7 @@ def _parse_upload(request):
         return None
     lists = (body.get("videos", []), body.get("parked", []))
     for rows in lists:
-        if not isinstance(rows, list) or len(rows) > MAX_ROWS_PER_UPLOAD:
+        if not isinstance(rows, list) or len(rows) > upload.MAX_ROWS_PER_UPLOAD:
             return None
         if not all(isinstance(row, dict) for row in rows):
             return None
@@ -166,7 +155,7 @@ def upload_videos(request):
         return _error("POST only", HTTP_METHOD_NOT_ALLOWED)
     parsed = _parse_upload(request)
     if parsed is None:
-        return _error(f"body must be JSON with videos and parked lists of at most {MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
+        return _error(f"body must be JSON with videos and parked lists of at most {upload.MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
     videos, parked = parsed
     # Rows commit one by one: the job stops on any rejection and may re-send, which re-applies the same values.
     done_videos, bad_videos = _store_rows(videos, _store_video)
