@@ -4,7 +4,7 @@ import logging
 from functools import wraps
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import DataError, IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -38,15 +38,20 @@ def categories(request):
 
 # The Import job asks for ids in pages this big; a full page carries a cursor to the next one.
 KNOWN_IDS_PAGE_SIZE = 1000
+# Same limit as the Import job: from this many skips a LABEL_SKIPPED id stays parked.
+MAX_LABEL_SKIPS = 3
 
 
 @require_import_token
 def known_ids(request):
     """Ids of Videos in the Catalog plus parked ids, sorted, one page after the `after` cursor."""
     after = request.GET.get("after", "")
+    # A LABEL_SKIPPED row below the attempt limit is not final: the job may still retry that id.
+    final_parked = ParkedVideo.objects.exclude(
+        error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=MAX_LABEL_SKIPS)
     known, parked = (
-        model.objects.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
-        for model in (Video, ParkedVideo)
+        queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
+        for queryset in (Video.objects, final_parked)
     )
     page = list(known.union(parked).order_by("youtube_id")[: KNOWN_IDS_PAGE_SIZE + 1])
     has_more = len(page) > KNOWN_IDS_PAGE_SIZE
@@ -78,17 +83,24 @@ def _store_video(row):
         raise ValidationError(f"unknown category: {row.get('category')!r}")
     video = Video(youtube_id=row.get("youtube_id"), category=category, **_fields(row, VIDEO_FIELDS))
     video.full_clean(validate_unique=False)
-    video.save()
+    try:
+        video.save()
+    except IntegrityError:  # another request stored this youtube_id first: a duplicate
+        logger.info("upload race on %s, counted as duplicate", video.youtube_id)
 
 
 def _store_parked(row):
     """Save one ParkedVideo row; an already parked id is kept as is. Raises ValidationError."""
     parked = ParkedVideo(youtube_id=row.get("youtube_id"), **_fields(row, PARKED_FIELDS))
     parked.full_clean(validate_unique=False)
-    ParkedVideo.objects.get_or_create(
+    row, created = ParkedVideo.objects.get_or_create(
         youtube_id=parked.youtube_id,
         defaults={"error_code": parked.error_code, "attempts": parked.attempts},
     )
+    stale = row.error_code == ParkedVideo.ErrorCode.LABEL_SKIPPED
+    if not created and stale and parked.error_code != ParkedVideo.ErrorCode.LABEL_SKIPPED:
+        row.error_code, row.attempts = parked.error_code, parked.attempts
+        row.save()
 
 
 def _store_rows(rows, store):
@@ -96,9 +108,10 @@ def _store_rows(rows, store):
     accepted, rejected = [], []
     for row in rows:
         try:
-            store(row)
+            with transaction.atomic():  # per row: one bad row never undoes the good ones
+                store(row)
             accepted.append(row["youtube_id"])
-        except (ValidationError, KeyError, TypeError, ValueError) as error:
+        except (ValidationError, DataError, KeyError, TypeError, ValueError) as error:
             logger.warning("upload row rejected: %r (%s)", row.get("youtube_id"), error)
             rejected.append({"youtube_id": row.get("youtube_id"), "reason": str(error)})
     return accepted, rejected
@@ -131,7 +144,7 @@ def upload_videos(request):
     if parsed is None:
         return _error(f"body must be JSON with videos and parked lists of at most {MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
     videos, parked = parsed
-    with transaction.atomic():
-        done_videos, bad_videos = _store_rows(videos, _store_video)
-        done_parked, bad_parked = _store_rows(parked, _store_parked)
+    # Rows commit one by one: the job stops on any rejection but re-sends safely, as duplicates are accepted.
+    done_videos, bad_videos = _store_rows(videos, _store_video)
+    done_parked, bad_parked = _store_rows(parked, _store_parked)
     return JsonResponse({"accepted": done_videos + done_parked, "rejected": bad_videos + bad_parked})

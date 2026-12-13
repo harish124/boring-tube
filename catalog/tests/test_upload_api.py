@@ -8,8 +8,10 @@ Reply JSON (200):
   {"accepted": ["<youtube_id>", ...], "rejected": [{"youtube_id": "...", "reason": "..."}]}
 """
 import json
+from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.db import DataError, IntegrityError
 from django.test import TestCase
 
 from catalog.models import Category, ParkedVideo, Video
@@ -119,6 +121,46 @@ class UploadApiTests(TestCase):
 
     def test_wrong_token_gets_401(self):
         self.assertEqual(self.post({"videos": [video_row()]}, token="wrong").status_code, HTTP_UNAUTHORIZED)
+
+    def test_partly_rejected_request_keeps_good_rows_and_resend_is_safe(self):
+        body = {"videos": [video_row(), video_row("vid00000002", category="Cooking")], "parked": [parked_row()]}
+        first = self.post(body).json()
+        self.assertEqual(first["accepted"], [FIRST_ID, PARKED_ID])
+        self.assertEqual(len(first["rejected"]), 1)
+        self.assertEqual((Video.objects.count(), ParkedVideo.objects.count()), (1, 1))
+        again = self.post(body).json()
+        self.assertEqual(again["accepted"], first["accepted"])
+        self.assertEqual((Video.objects.count(), ParkedVideo.objects.count()), (1, 1))
+
+    def test_race_on_unique_youtube_id_counts_as_duplicate(self):
+        with mock.patch.object(Video, "save", side_effect=IntegrityError):
+            resp = self.post({"videos": [video_row()]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"accepted": [FIRST_ID], "rejected": []})
+
+    def test_data_error_rejects_only_that_row(self):
+        real_save = Video.save
+
+        def save(video, *args, **kwargs):
+            if video.youtube_id == FIRST_ID:
+                raise DataError("too long")
+            return real_save(video, *args, **kwargs)
+
+        with mock.patch.object(Video, "save", save):
+            body = self.post({"videos": [video_row(), video_row("vid00000002")]}).json()
+        self.assertEqual(body["accepted"], ["vid00000002"])
+        self.assertEqual([r["youtube_id"] for r in body["rejected"]], [FIRST_ID])
+
+    def test_permanent_code_replaces_stale_label_skipped_row(self):
+        self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        self.post({"parked": [parked_row(error_code="UNAVAILABLE", attempts=1)]})
+        row = ParkedVideo.objects.get()
+        self.assertEqual((row.error_code, row.attempts), ("UNAVAILABLE", 1))
+
+    def test_existing_permanent_row_is_not_replaced(self):
+        self.post({"parked": [parked_row(error_code="TOO_SHORT")]})
+        self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        self.assertEqual(ParkedVideo.objects.get().error_code, "TOO_SHORT")
 
     def test_get_is_not_allowed(self):
         resp = self.client.get(UPLOAD_URL, headers={"Authorization": f"Bearer {self.token}"})
