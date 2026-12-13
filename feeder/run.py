@@ -27,8 +27,8 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     mode.add_argument("--add", metavar="LINK", help="Add one video from a YouTube link; needs --category.")
     parser.add_argument("--category", help="Category name for --add.")
     args = parser.parse_args(argv)
-    if args.add and not args.category:
-        parser.error("--add needs --category")
+    if bool(args.add) != bool(args.category):
+        parser.error("--add and --category go together")
     return args
 
 

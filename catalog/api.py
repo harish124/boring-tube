@@ -55,7 +55,7 @@ def known_ids(request):
         queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
         for queryset in (Video.objects, final_parked)
     )
-    ids = known if request.GET.get("videos_only") else known.union(parked)
+    ids = known if request.GET.get("videos_only") == "1" else known.union(parked)
     page = list(ids.order_by("youtube_id")[: KNOWN_IDS_PAGE_SIZE + 1])
     has_more = len(page) > KNOWN_IDS_PAGE_SIZE
     page = page[:KNOWN_IDS_PAGE_SIZE]

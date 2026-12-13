@@ -46,13 +46,13 @@ def run_feeder(argv, app, items=()):
 
 
 class AddByLinkTests(unittest.TestCase):
-    def test_uploads_one_row_with_the_category_and_no_hn_points(self):
+    def test_uploads_one_row_with_the_category(self):
         app = FakeApp()
         code, _, _ = run_feeder(["--add", watch(vid(1)), "--category", "Music"], app, [item(vid(1))])
         self.assertEqual(code, 0)
         (upload,) = app.uploads
         (row,) = upload["videos"]
-        self.assertEqual((row["youtube_id"], row["category"], row["hn_points"], row["views"]), (vid(1), "Music", None, 1000))
+        self.assertEqual((row["youtube_id"], row["category"], row["views"]), (vid(1), "Music", 1000))
         self.assertEqual(upload["parked"], [])
 
     def test_not_a_youtube_link_uploads_nothing(self):
@@ -96,6 +96,16 @@ class AddByLinkTests(unittest.TestCase):
             run.parse_args(["--add", watch(vid(1))])
 
 
+    def test_new_row_leaves_out_hn_points(self):
+        app = FakeApp()
+        run_feeder(["--add", watch(vid(1)), "--category", "Music"], app, [item(vid(1))])
+        self.assertNotIn("hn_points", app.uploads[0]["videos"][0])
+
+    def test_category_without_add_is_a_usage_error(self):
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            run.parse_args(["--refresh", "--category", "Music"])
+
+
 class RefreshTests(unittest.TestCase):
     def test_uploads_changed_details_and_marks_a_dead_video_unavailable(self):
         app = FakeApp(stored=[vid(1), vid(2)])
@@ -131,6 +141,15 @@ class RefreshTests(unittest.TestCase):
             code = run.main({run.APP_URL_ENV: APP, run.TOKEN_ENV: TOKEN}, ["--refresh"])
         self.assertNotEqual(code, 0)
         self.assertEqual(app.uploads, [])
+
+    def test_missing_youtube_key_stops_at_once(self):
+        app = FakeApp(stored=[vid(n) for n in range(120)])
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch("feeder.app_client.urlopen", app), \
+                redirect_stdout(out), redirect_stderr(err):
+            code = run.main({run.APP_URL_ENV: APP, run.TOKEN_ENV: TOKEN}, ["--refresh"])
+        self.assertNotEqual(code, 0)
+        self.assertIn("YOUTUBE_API_KEY", err.getvalue())
 
     def test_modes_cannot_be_combined(self):
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):

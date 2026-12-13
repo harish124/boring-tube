@@ -54,10 +54,11 @@ def fresh_ids(posts: dict[str, tuple[int, str]], known_ids: set[str]) -> list[st
 
 
 def build_video_row(video_id: str, details: youtube.VideoDetails, category: str, points: int | None) -> dict:
-    return {"youtube_id": video_id, "category": category, "title": details.title,
-            "description": details.description, "duration_seconds": details.duration_seconds,
-            "views": details.views, "likes": details.likes, "uploaded_at": details.uploaded_at.isoformat(),
-            "hn_points": points}
+    row = {"youtube_id": video_id, "category": category, "title": details.title,
+           "description": details.description, "duration_seconds": details.duration_seconds,
+           "views": details.views, "likes": details.likes, "uploaded_at": details.uploaded_at.isoformat()}
+    # Left out when unknown, so an upload that lands on a stored row never wipes its points.
+    return row if points is None else {**row, "hn_points": points}
 
 
 def check_batch(batch: list[str], found: dict) -> tuple[list[str], list[dict]]:

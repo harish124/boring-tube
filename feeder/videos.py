@@ -30,7 +30,7 @@ def refresh_row(video_id: str, details: youtube.VideoDetails | None) -> dict:
     if details is None or not details.embeddable:
         return {"youtube_id": video_id, "unavailable": True}
     row = importer.build_video_row(video_id, details, "", None)
-    del row["category"], row["hn_points"]  # the owner's refiling and the stored points stay as they are
+    del row["category"]  # the owner's refiling stays as it is
     return {**row, "unavailable": False}
 
 
@@ -44,6 +44,8 @@ def refresh_all(client: AppClient) -> None:
         try:
             log.debug("trying: found = youtube.fetch_details(batch)")
             found = youtube.fetch_details(batch)
+        except youtube.YouTubeNotConfigured:
+            raise  # a missing key fails every batch the same way: stop now
         except youtube.YouTubeError as exc:
             log.error("refresh batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)
             failed.append(number)
