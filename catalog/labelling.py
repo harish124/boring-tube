@@ -1,9 +1,14 @@
 """Labelling: pick one existing Category per Video from its Hacker News and YouTube titles."""
 import json
+import logging
 from dataclasses import dataclass
+from time import sleep
 
 from catalog import claude_cli
 
+log = logging.getLogger("catalog.labelling")
+# Doubling waits (2s, 4s, 8s) give a brief outage time to clear without stalling a run for long.
+RETRY_WAITS_SECONDS = (2, 4, 8)
 # Fifty titles per call keeps the answer short and a full history to about 72 calls.
 LABEL_BATCH_SIZE = 50
 INSTRUCTION = ("Pick exactly one category for each video, from its Hacker News title and YouTube title. "
@@ -43,9 +48,26 @@ def label_batch(batch: list[LabelInput], categories: list[str]) -> dict[str, str
     return labels
 
 
+def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str, str]:
+    """Retry a failed call after each wait; once retries run out, store nothing for the batch (next run retries)."""
+    for wait in (*RETRY_WAITS_SECONDS, None):
+        try:
+            return label_batch(batch, categories)
+        except claude_cli.UsageLimitError:
+            raise
+        except claude_cli.CliError as exc:
+            if wait is None:
+                log.error("label batch skipped after %d retries (first id %s): %s",
+                          len(RETRY_WAITS_SECONDS), batch[0].youtube_id, exc)
+                return {}
+            log.warning("label call failed, retrying in %ds: %s", wait, exc)
+            sleep(wait)
+    return {}
+
+
 def label_all(items: list[LabelInput], categories: list[str]) -> dict[str, str]:
-    """Label in sequential batches; any CliError propagates and nothing from the failed batch is returned."""
+    """Label in sequential batches; a UsageLimitError propagates, other failed batches are skipped."""
     labels: dict[str, str] = {}
     for offset in range(0, len(items), LABEL_BATCH_SIZE):
-        labels |= label_batch(items[offset:offset + LABEL_BATCH_SIZE], categories)
+        labels |= label_with_retry(items[offset:offset + LABEL_BATCH_SIZE], categories)
     return labels
