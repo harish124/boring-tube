@@ -7,10 +7,9 @@ from unittest import mock
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
-from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from unittest import TestCase
 
-from catalog import youtube
+from feeder import youtube
 
 
 def item(vid, **over):
@@ -38,7 +37,7 @@ class FakeYouTube:
         return io.BytesIO(json.dumps(body).encode())
 
 
-class FetchDetailsTests(SimpleTestCase):
+class FetchDetailsTests(TestCase):
     def setUp(self):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
         env.start()
@@ -46,7 +45,7 @@ class FetchDetailsTests(SimpleTestCase):
 
     def fetch(self, items, ids):
         fake = FakeYouTube(items)
-        with mock.patch("catalog.youtube.urlopen", fake):
+        with mock.patch("feeder.youtube.urlopen", fake):
             return youtube.fetch_details(ids), fake
 
     def test_returns_details_for_each_found_id(self):
@@ -76,7 +75,7 @@ class FetchDetailsTests(SimpleTestCase):
 
     def test_more_than_50_ids_is_refused_without_a_call(self):
         fake = FakeYouTube([])
-        with mock.patch("catalog.youtube.urlopen", fake), self.assertRaises(ValueError):
+        with mock.patch("feeder.youtube.urlopen", fake), self.assertRaises(ValueError):
             youtube.fetch_details([f"i{n}" for n in range(51)])
         self.assertEqual(fake.urls, [])
 
@@ -89,11 +88,11 @@ class FetchDetailsTests(SimpleTestCase):
         self.assertEqual(parse_qs(urlparse(fake.urls[0]).query)["key"], ["test-key"])
 
     def test_missing_key_is_a_configuration_error(self):
-        with mock.patch.dict(os.environ, {}, clear=True), self.assertRaises(ImproperlyConfigured):
+        with mock.patch.dict(os.environ, {}, clear=True), self.assertRaises(youtube.YouTubeNotConfigured):
             youtube.fetch_details(["aaa"])
 
 
-class ExtractVideoIdTests(SimpleTestCase):
+class ExtractVideoIdTests(TestCase):
     def test_accepts_common_link_shapes(self):
         for url in (
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
@@ -115,14 +114,14 @@ class ExtractVideoIdTests(SimpleTestCase):
             self.assertIsNone(youtube.extract_video_id(url), url)
 
 
-class FetchDetailsFailureTests(SimpleTestCase):
+class FetchDetailsFailureTests(TestCase):
     def setUp(self):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
         env.start()
         self.addCleanup(env.stop)
 
     def fetch_with(self, urlopen):
-        with mock.patch("catalog.youtube.urlopen", urlopen):
+        with mock.patch("feeder.youtube.urlopen", urlopen):
             return youtube.fetch_details(["aaa"])
 
     def test_http_and_network_errors_become_youtube_error(self):

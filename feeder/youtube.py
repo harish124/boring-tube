@@ -39,6 +39,10 @@ class YouTubeError(Exception):
     """YouTube could not be reached or answered with something unusable."""
 
 
+class YouTubeNotConfigured(YouTubeError):
+    """The API key is missing, so no call was made."""
+
+
 @dataclass(frozen=True)
 class VideoDetails:
     title: str
@@ -59,7 +63,7 @@ def _request_items(ids: list[str]) -> list[dict]:
     """The raw `items` of one videos.list call for ids."""
     key = os.environ.get(API_KEY_ENV)
     if not key:
-        raise YouTubeError(f"{API_KEY_ENV} is not set")
+        raise YouTubeNotConfigured(f"{API_KEY_ENV} is not set")
     query = urlencode({
         "part": "snippet,contentDetails,statistics,status",
         "id": ",".join(ids),

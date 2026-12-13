@@ -4,7 +4,7 @@ import logging
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from catalog import youtube
+from feeder import youtube
 from catalog.models import Video
 
 log = logging.getLogger("catalog.refresh")
