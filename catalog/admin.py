@@ -3,7 +3,14 @@ from django.core.exceptions import ImproperlyConfigured
 from django.contrib import admin
 
 from . import youtube
-from .models import MISCELLANEOUS, Category, Video
+from .models import MISCELLANEOUS, Category, ParkedVideo, Video
+
+
+@admin.register(ParkedVideo)
+class ParkedVideoAdmin(admin.ModelAdmin):
+    list_display = ("youtube_id", "error_code", "attempts")
+    list_filter = ("error_code",)
+    search_fields = ("youtube_id",)
 
 
 @admin.register(Category)

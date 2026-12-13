@@ -6,12 +6,18 @@ from collections import Counter
 from django.core.management.base import BaseCommand, CommandError
 
 from catalog import hacker_news, hn_state, youtube
-from catalog.models import MISCELLANEOUS, Category, Video
+from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
 
 log = logging.getLogger("catalog.import_hn")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
 SKIP_REASONS = ("duplicate", "already_in_catalog", "unavailable", "too_short", "not_embeddable")
+# A non-embeddable video is parked as UNAVAILABLE: it can never play in the Catalog.
+PARK_CODE = {
+    "unavailable": ParkedVideo.ErrorCode.UNAVAILABLE,
+    "not_embeddable": ParkedVideo.ErrorCode.UNAVAILABLE,
+    "too_short": ParkedVideo.ErrorCode.TOO_SHORT,
+}
 
 
 def skip_reason(details: youtube.VideoDetails | None) -> str | None:
@@ -48,7 +54,8 @@ def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
     found_ids = [video_id for video_id in map(youtube.extract_video_id, urls) if video_id]
     unique = list(dict.fromkeys(found_ids))
     known = set(Video.objects.values_list("youtube_id", flat=True))
-    fresh = [video_id for video_id in unique if video_id not in known]
+    parked = set(ParkedVideo.objects.values_list("youtube_id", flat=True))
+    fresh = [video_id for video_id in unique if video_id not in known and video_id not in parked]
     skipped = Counter(duplicate=len(found_ids) - len(unique), already_in_catalog=len(unique) - len(fresh))
     return len(found_ids), fresh, skipped
 
@@ -106,6 +113,7 @@ class Command(BaseCommand):
                 reason = skip_reason(found.get(video_id))
                 if reason:
                     skipped[reason] += 1
+                    ParkedVideo.objects.get_or_create(youtube_id=video_id, defaults={"error_code": PARK_CODE[reason]})
                 else:
                     keep.append(build_video(video_id, found[video_id], category, points[video_id]))
             before = Video.objects.count()

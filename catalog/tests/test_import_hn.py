@@ -15,7 +15,7 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from catalog import hacker_news, hn_state
-from catalog.models import MISCELLANEOUS, Category, Video
+from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
 from catalog.tests.test_youtube import FakeYouTube, item
 
 MANY_VIDEOS = 120  # three videos.list batches: 50 + 50 + 20
@@ -130,6 +130,37 @@ class ImportHnTests(TestCase):
             "Found 5, imported 1. Skipped: duplicate 0, already_in_catalog 0, unavailable 2, too_short 1, "
             "not_embeddable 1.\n",
         )
+
+    def parked_codes(self):
+        return dict(ParkedVideo.objects.values_list("youtube_id", "error_code"))
+
+    def test_youtube_rejections_are_parked_with_their_error_code(self):
+        stories = [story(watch(i)) for i in ("gonegonegon", "shortshorts", "noembednoem")]
+        self.run_import(stories, [
+            item("shortshorts", contentDetails={"duration": "PT59S"}),
+            item("noembednoem", status={"privacyStatus": "public", "embeddable": False}),
+        ])
+        self.assertEqual(self.parked_codes(), {
+            "gonegonegon": ParkedVideo.ErrorCode.UNAVAILABLE,
+            "shortshorts": ParkedVideo.ErrorCode.TOO_SHORT,
+            "noembednoem": ParkedVideo.ErrorCode.UNAVAILABLE,
+        })
+
+    def test_parked_id_is_not_looked_up_on_youtube_again(self):
+        stories = [story(watch("shortshorts"))]
+        short = [item("shortshorts", contentDetails={"duration": "PT59S"})]
+        self.run_import(stories, short)
+        _, edge = self.run_import(stories, short)
+        self.assertEqual(edge.urls, [])
+
+    def test_deleting_the_parked_row_lets_the_next_run_retry_the_video(self):
+        stories = [story(watch("goodgoodgoo"))]
+        ParkedVideo.objects.create(youtube_id="goodgoodgoo", error_code=ParkedVideo.ErrorCode.UNAVAILABLE)
+        self.run_import(stories, [item("goodgoodgoo")])
+        self.assertEqual(self.misc_ids(), set())
+        ParkedVideo.objects.all().delete()
+        self.run_import(stories, [item("goodgoodgoo")])
+        self.assertEqual(self.misc_ids(), {"goodgoodgoo"})
 
     def test_summary_counts_duplicates_and_catalog_hits(self):
         Video.objects.create(
