@@ -1,6 +1,8 @@
 # ADR-0002: Label imported Videos through the local Claude CLI
 **Status:** Proposed | **Date:** 2026-12-13
 
+> **Update:** Labelling now runs in the **Import job** (`import_job/`), not in the App. The `claude -p` decision below still holds; see spec #29 and `GLOSSARY.md`. The `import_hn` command it mentions has been removed.
+
 ## Context
 - **Labelling** must pick a **Category** for about 3,600 imported **Videos** from their Hacker News and YouTube titles.
 - The owner already runs Claude through the local `claude -p` CLI (Pro/Max login) in `mock-ai-interviewer`; no API key is in use.
