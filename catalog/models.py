@@ -83,11 +83,15 @@ class ImportToken(models.Model):
     created_at = models.DateTimeField(default=timezone.now)
 
     @classmethod
+    def issue_row(cls):
+        """Create a token; returns (saved row, secret). The secret is never stored."""
+        secret = secrets.token_urlsafe()
+        return cls.objects.create(token_hash=hash_token(secret)), secret
+
+    @classmethod
     def issue(cls):
         """Create a token and return its secret, which is never stored."""
-        secret = secrets.token_urlsafe()
-        cls.objects.create(token_hash=hash_token(secret))
-        return secret
+        return cls.issue_row()[1]
 
     @classmethod
     def is_valid(cls, secret):

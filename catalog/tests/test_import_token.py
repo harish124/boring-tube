@@ -1,6 +1,7 @@
 """Import token and the bearer-guarded Category endpoint, through the Django test client."""
 from datetime import timedelta
 
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
@@ -68,3 +69,14 @@ class ImportTokenTests(TestCase):
         self.client.login(username="owner", password="pw")
         resp = self.client.get("/admin/catalog/importtoken/")
         self.assertNotContains(resp, self.token)
+
+
+class ImportTokenAdminAddTests(TestCase):
+    def test_add_in_admin_saves_one_row_that_the_log_entry_points_at(self):
+        get_user_model().objects.create_superuser("owner", password="pw")
+        self.client.login(username="owner", password="pw")
+        resp = self.client.post("/admin/catalog/importtoken/add/", {})
+        self.assertEqual(resp.status_code, 302)
+        row = ImportToken.objects.get()
+        entry = LogEntry.objects.get()
+        self.assertEqual(entry.object_id, str(row.pk))

@@ -85,7 +85,10 @@ class ImportTokenAdmin(admin.ModelAdmin):
     exclude = ("token_hash", "created_at")
 
     def save_model(self, request, obj, form, change):
-        secret = ImportToken.issue()
+        row, secret = ImportToken.issue_row()
+        # The form's obj is unsaved; copy the real row onto it so the log entry and redirect find a pk.
+        obj.pk, obj.token_hash, obj.created_at = row.pk, row.token_hash, row.created_at
+        obj._state.adding = False
         messages.success(request, f"Import token (shown once, valid one day): {secret}")
 
     def has_change_permission(self, request, obj=None):
