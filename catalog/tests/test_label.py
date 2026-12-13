@@ -1,0 +1,112 @@
+"""Labelling through import_hn. Algolia, videos.list and the Claude CLI are all stubbed at the edge."""
+import json
+import os
+import tempfile
+from io import StringIO
+from unittest import mock
+
+from django.core.management import CommandError, call_command
+from django.test import TestCase
+
+from catalog.models import MISCELLANEOUS, Category, Video
+from catalog.tests.fake_claude import FakeClaude
+from catalog.tests.test_import_hn import FakeAlgolia, story, vid, watch
+from catalog.tests.test_youtube import FakeYouTube, item
+
+BATCH = 50  # labelling batch size from the ticket
+MANY = 120  # 50 + 50 + 20
+
+
+class LabelTests(TestCase):
+    def setUp(self):
+        state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(state_dir.cleanup)
+        env = {"YOUTUBE_API_KEY": "k", "HN_IMPORT_STATE_FILE": os.path.join(state_dir.name, "last")}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.music = Category.objects.create(name="Music")
+
+    def run_import(self, stories, items, claude):
+        with mock.patch("catalog.hacker_news.urlopen", FakeAlgolia([stories])), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube(items)), \
+                mock.patch("catalog.claude_cli.subprocess.run", claude):
+            call_command("import_hn", stdout=StringIO())
+
+    def category_of(self, youtube_id):
+        return Video.objects.get(youtube_id=youtube_id).category.name
+
+    def test_video_is_stored_under_the_category_claude_chose(self):
+        claude = FakeClaude({"aaaaaaaaaaa": "Music"})
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        self.assertEqual(self.category_of("aaaaaaaaaaa"), "Music")
+
+    def test_answer_naming_an_unknown_category_stores_nothing_and_creates_no_category(self):
+        claude = FakeClaude({"aaaaaaaaaaa": "Cooking"})
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        self.assertEqual(Video.objects.count(), 0)
+        self.assertFalse(Category.objects.filter(name="Cooking").exists())
+
+    def test_video_missing_from_the_answer_is_left_unstored(self):
+        claude = FakeClaude(drop=["aaaaaaaaaaa"])
+        self.run_import([story(watch("aaaaaaaaaaa")), story(watch("bbbbbbbbbbb"))],
+                        [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")], claude)
+        self.assertEqual(list(Video.objects.values_list("youtube_id", flat=True)), ["bbbbbbbbbbb"])
+
+    def test_titles_are_sent_in_batches_of_50_one_call_at_a_time(self):
+        ids = [vid(n) for n in range(MANY)]
+        claude = FakeClaude()
+        self.run_import([story(watch(i)) for i in ids], [item(i) for i in ids], claude)
+        self.assertEqual([len(claude.items(kwargs)) for _, kwargs in claude.calls], [BATCH, BATCH, MANY - 2 * BATCH])
+        self.assertEqual(Video.objects.count(), MANY)
+
+    def test_prompt_carries_the_hacker_news_title_and_the_youtube_title(self):
+        claude = FakeClaude()
+        hit = story(watch("aaaaaaaaaaa"))
+        hit["title"] = "Show HN: a thing"
+        self.run_import([hit], [item("aaaaaaaaaaa")], claude)
+        self.assertEqual(claude.items(claude.calls[0][1]),
+                         [{"id": "aaaaaaaaaaa", "hn_title": "Show HN: a thing", "youtube_title": "T aaaaaaaaaaa"}])
+
+    def test_label_cli_and_model_come_from_the_environment(self):
+        claude = FakeClaude()
+        with mock.patch.dict(os.environ, {"LABEL_CLI": "pclaude", "LABEL_MODEL": "claude-haiku-5-5"}):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        command = claude.calls[0][0]
+        self.assertEqual(command[0], "pclaude")
+        self.assertEqual(command[command.index("--model") + 1], "claude-haiku-5-5")
+
+    def test_cli_defaults_to_claude_and_runs_with_a_timeout_and_no_tools(self):
+        claude = FakeClaude()
+        with mock.patch.dict(os.environ, {"LABEL_CLI": "", "LABEL_MODEL": ""}):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        command, kwargs = claude.calls[0]
+        self.assertEqual(command[0], "claude")
+        self.assertNotIn("--model", command)
+        self.assertEqual((command[command.index("--tools") + 1], kwargs["text"]), ("", True))
+        self.assertIsInstance(kwargs["timeout"], int)
+
+    def test_schema_limits_category_to_existing_names_including_miscellaneous(self):
+        claude = FakeClaude()
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        command = claude.calls[0][0]
+        schema = json.loads(command[command.index("--json-schema") + 1])
+        allowed = schema["properties"]["labels"]["items"]["properties"]["category"]["enum"]
+        self.assertEqual(sorted(allowed), sorted(["Music", MISCELLANEOUS]))
+
+    def test_non_zero_exit_stores_nothing_and_fails_the_run(self):
+        claude = FakeClaude(returncode=1)
+        with self.assertLogs("catalog.import_hn", "ERROR"), self.assertRaises(CommandError):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        self.assertEqual(Video.objects.count(), 0)
+
+    def test_is_error_stores_nothing_and_fails_the_run(self):
+        claude = FakeClaude(is_error=True)
+        with self.assertLogs("catalog.import_hn", "ERROR"), self.assertRaises(CommandError):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        self.assertEqual(Video.objects.count(), 0)
+
+    def test_videos_youtube_rejected_are_never_labelled(self):
+        claude = FakeClaude()
+        self.run_import([story(watch("shortshorts"))], [item("shortshorts", contentDetails={"duration": "PT59S"})], claude)
+        self.assertEqual(claude.calls, [])

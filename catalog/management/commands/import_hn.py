@@ -5,7 +5,7 @@ from collections import Counter
 
 from django.core.management.base import BaseCommand, CommandError
 
-from catalog import hacker_news, hn_state, youtube
+from catalog import claude_cli, hacker_news, hn_state, labelling, youtube
 from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
 
 log = logging.getLogger("catalog.import_hn")
@@ -39,13 +39,13 @@ def build_video(video_id: str, details: youtube.VideoDetails, category: Category
     )
 
 
-def highest_points(stories: list[tuple[str, int]]) -> dict[str, int]:
-    """Best points per video id across every post of it."""
-    best: dict[str, int] = {}
-    for url, points in stories:
+def best_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
+    """(points, title) of the highest-scoring post per video id across every post of it."""
+    best: dict[str, tuple[int, str]] = {}
+    for url, points, title in stories:
         video_id = youtube.extract_video_id(url)
-        if video_id:
-            best[video_id] = max(points, best.get(video_id, 0))
+        if video_id and points >= best.get(video_id, (0, ""))[0]:
+            best[video_id] = (points, title)
     return best
 
 
@@ -73,49 +73,63 @@ class Command(BaseCommand):
         last_run = hn_state.read_last_run() if incremental else None
         return None if last_run is None else last_run - hn_state.OVERLAP_SECONDS
 
-    def fetch(self, options) -> tuple[list[tuple[str, int]], list[int]]:
+    def fetch(self, options) -> tuple[list[tuple[str, int, str]], list[str]]:
         if options["full"]:
             return hacker_news.fetch_all_stories()
         return hacker_news.fetch_stories(self.since(options["incremental"]))
 
     def handle(self, *args, **options):
         started = int(time.time())
-        category = Category.objects.filter(name=MISCELLANEOUS).first()
-        if category is None:
+        if not Category.objects.filter(name=MISCELLANEOUS).exists():
             raise CommandError(f"The built-in {MISCELLANEOUS} Category is missing; restore it before importing.")
         try:
             stories, failed_pages = self.fetch(options)
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
-        found, fresh, skipped = new_ids([url for url, _ in stories])
-        points = highest_points(stories)
-        imported, failed = self.import_batches(fresh, category, skipped, points)
+        found, fresh, skipped = new_ids([story[0] for story in stories])
+        posts = best_posts(stories)
+        imported, failed = self.import_batches(fresh, skipped, posts)
         counts = ", ".join(f"{reason} {skipped[reason]}" for reason in SKIP_REASONS)
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
         if failed or failed_pages:
-            raise CommandError(f"failed hacker news pages {failed_pages}, videos.list batches {failed}")
+            raise CommandError(f"failed hacker news pages {failed_pages}, import batches {failed}")
         if not options["full"]:  # a full run is not an incremental checkpoint
             hn_state.write_last_run(started)
 
-    def import_batches(self, ids: list[str], category: Category, skipped: Counter, points: dict[str, int]) -> tuple[int, list[int]]:
+    @staticmethod
+    def check_batch(batch: list[str], found: dict, skipped: Counter) -> list[str]:
+        """Park the ids YouTube rejects and return the ids that passed."""
+        passed = []
+        for video_id in batch:
+            reason = skip_reason(found.get(video_id))
+            if reason:
+                skipped[reason] += 1
+                ParkedVideo.objects.get_or_create(youtube_id=video_id, defaults={"error_code": PARK_CODE[reason]})
+            else:
+                passed.append(video_id)
+        return passed
+
+    @staticmethod
+    def label_and_build(passed: list[str], found: dict, posts: dict[str, tuple[int, str]]) -> list[Video]:
+        """Videos for the ids Claude labelled with an existing Category; others wait for the next run."""
+        categories = {category.name: category for category in Category.objects.all()}
+        items = [labelling.LabelInput(video_id, posts[video_id][1], found[video_id].title) for video_id in passed]
+        labels = labelling.label_all(items, list(categories))
+        return [build_video(video_id, found[video_id], categories[labels[video_id]], posts[video_id][0])
+                for video_id in passed if video_id in labels]
+
+    def import_batches(self, ids: list[str], skipped: Counter, posts: dict[str, tuple[int, str]]) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL
         imported, failed = 0, []
         for number, offset in enumerate(range(0, len(ids), step), start=1):
             batch = ids[offset:offset + step]
             try:
                 found = youtube.fetch_details(batch)
-            except youtube.YouTubeError as exc:
+                keep = self.label_and_build(self.check_batch(batch, found, skipped), found, posts)
+            except (youtube.YouTubeError, claude_cli.CliError) as exc:
                 log.error("import batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)
                 failed.append(number)
                 continue
-            keep = []
-            for video_id in batch:
-                reason = skip_reason(found.get(video_id))
-                if reason:
-                    skipped[reason] += 1
-                    ParkedVideo.objects.get_or_create(youtube_id=video_id, defaults={"error_code": PARK_CODE[reason]})
-                else:
-                    keep.append(build_video(video_id, found[video_id], category, points[video_id]))
             before = Video.objects.count()
             Video.objects.bulk_create(keep, ignore_conflicts=True)
             imported += Video.objects.count() - before

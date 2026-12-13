@@ -44,7 +44,7 @@ def _request_page(page: int, window: str = "") -> dict:
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 
-def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, int]], list[str]]:
+def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, int, str]], list[str]]:
     """Stories of every result page of one slice, starting from its already fetched page 0."""
     stories, failed, page, pages, body = [], [], 0, 1, probe
     while page < pages:
@@ -54,19 +54,19 @@ def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, i
             log.error("hacker news slice %s page %d failed, continuing with the rest: %s", label, page, exc)
             failed.append(f"{label} page {page}")
         else:
-            stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", [])
+            stories.extend((hit["url"], hit["points"], hit.get("title") or "") for hit in body.get("hits", [])
                            if hit.get("url") and youtube.extract_video_id(hit["url"]))
             pages = body.get("nbPages", 0)
         page, body = page + 1, None
     return stories, failed
 
 
-def fetch_stories(since: int | None = None) -> tuple[list[tuple[str, int]], list[str]]:
+def fetch_stories(since: int | None = None) -> tuple[list[tuple[str, int, str]], list[str]]:
     """Stories after `since` (everything if None) and the failed pages; sliced so the result cap loses nothing."""
     return fetch_all_stories(HN_EPOCH_SECONDS if since is None else since + 1)
 
 
-def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> tuple[list[tuple[str, int]], list[str]]:
+def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> tuple[list[tuple[str, int, str]], list[str]]:
     """Every story in [start, end) seconds, halving any slice Algolia would truncate; failed pages name their slice."""
     end = end if end is not None else int(time.time()) + 1
     label, window = f"{start}-{end}", f",created_at_i>={start},created_at_i<{end}"
