@@ -56,6 +56,13 @@ IMPORT_APP_URL=https://your-app IMPORT_TOKEN=... YOUTUBE_API_KEY=... python -m f
 
 `--incremental` asks only for stories since the last successful run; `--full` pages through all history.
 
+Two more commands keep stored videos up to date, both through the App's upload endpoint:
+
+```bash
+python -m feeder --add "https://youtu.be/<id>" --category Music   # one video by link
+python -m feeder --refresh                                          # views, likes, details; marks dead videos unavailable
+```
+
 | Env var | Needed | Meaning |
 |---|---|---|
 | `IMPORT_APP_URL` | yes | Base URL of the App |

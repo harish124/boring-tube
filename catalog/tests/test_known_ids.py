@@ -24,9 +24,16 @@ class KnownIdsTests(TestCase):
             ParkedVideo(youtube_id=i, error_code=ParkedVideo.ErrorCode.TOO_SHORT) for i in ids
         )
 
-    def get(self, cursor=None):
-        params = {"after": cursor} if cursor else {}
+    def get(self, cursor=None, **extra):
+        params = {**({"after": cursor} if cursor else {}), **extra}
         return self.client.get(KNOWN_IDS_URL, params, **self.auth)
+
+    def test_videos_only_leaves_out_parked_ids(self):
+        self.add_videos(["vid00000001"])
+        self.add_parked(["pk000000001"])
+        self.assertEqual(self.get(videos_only="1").json()["ids"], ["vid00000001"])
+        self.assertEqual(self.get().json()["ids"], ["pk000000001", "vid00000001"])
+        self.assertEqual(self.get(videos_only="0").json()["ids"], ["pk000000001", "vid00000001"])
 
     def follow_cursors(self):
         ids, cursor, sizes = [], None, []

@@ -7,7 +7,7 @@ import tokenize
 
 MAX_FUNCTION_LINES = 30 # CODING_STANDARDS.md: functions stay small
 MAX_COMMENT_BLOCK_LINES = 2  # code is the source of truth; a longer comment block is a doc that belongs elsewhere
-MAX_DOCSTRING_LINES = 3
+MAX_DOCSTRING_LINES = 2
 FALLBACK_ARGS = 2  # dict.get(key, fallback)
 ALLOWED_NUMBERS = {0, 1, -1}
 ALLOWED_SHORT_NAMES = {"_"}

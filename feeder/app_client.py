@@ -91,12 +91,13 @@ class AppClient:
         with expect_shape("/api/categories/"):
             return self.get_json("/api/categories/")["categories"]
 
-    def fetch_known_ids(self) -> list[str]:
-        """Known and parked ids, following the `next` cursor until it is null."""
+    def fetch_known_ids(self, videos_only: bool = False) -> list[str]:
+        """Known and parked ids (stored Videos only if videos_only), following the `next` cursor until it is null."""
         ids, cursor = [], ""
+        suffix = "&videos_only=1" if videos_only else ""
         while cursor is not None:
             with expect_shape("/api/known-ids/"):
-                page = self.get_json(f"/api/known-ids/?after={quote(cursor)}")
+                page = self.get_json(f"/api/known-ids/?after={quote(cursor)}{suffix}")
                 ids += page["ids"]
                 cursor = page["next"]
         return ids
