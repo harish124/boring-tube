@@ -91,7 +91,7 @@ def _update_video(video, row):
         changes["category"] = _category_named(row["category"])
     for name, value in changes.items():
         setattr(video, name, value)
-    video.full_clean(validate_unique=False, exclude=[f.name for f in video._meta.fields if f.name not in changes])
+    video.full_clean(validate_unique=False, exclude=[field.name for field in video._meta.fields if field.name not in changes])
     video.save(update_fields=list(changes))
 
 
