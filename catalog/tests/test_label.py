@@ -1,6 +1,7 @@
 """Labelling through import_hn. Algolia, videos.list and the Claude CLI are all stubbed at the edge."""
 import json
 import os
+import subprocess
 import tempfile
 from io import StringIO
 from unittest import mock
@@ -17,6 +18,21 @@ BATCH = 50  # labelling batch size from the ticket
 MANY = 120  # 50 + 50 + 20
 
 
+class Scripted(FakeClaude):
+    """Fails the first `failures` calls with `text` (an is_error answer), then behaves like FakeClaude."""
+
+    def __init__(self, failures, text="boom"):
+        super().__init__()
+        self.failures, self.text = failures, text
+
+    def __call__(self, command, **kwargs):
+        if len(self.calls) >= self.failures:
+            return super().__call__(command, **kwargs)
+        self.calls.append((command, kwargs))
+        body = {"is_error": True, "result": self.text}
+        return subprocess.CompletedProcess(command, 0, json.dumps(body), "")
+
+
 class LabelTests(TestCase):
     def setUp(self):
         state_dir = tempfile.TemporaryDirectory()
@@ -26,6 +42,12 @@ class LabelTests(TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.music = Category.objects.create(name="Music")
+        sleeper = mock.patch("catalog.labelling.sleep")  # retries never really wait
+        self.sleep = sleeper.start()
+        self.addCleanup(sleeper.stop)
+
+    def waits(self):
+        return [call.args[0] for call in self.sleep.call_args_list]
 
     def run_import(self, stories, items, claude):
         with mock.patch("catalog.hacker_news.urlopen", FakeAlgolia([stories])), \
@@ -94,17 +116,34 @@ class LabelTests(TestCase):
         allowed = schema["properties"]["labels"]["items"]["properties"]["category"]["enum"]
         self.assertEqual(sorted(allowed), sorted(["Music", MISCELLANEOUS]))
 
-    def test_non_zero_exit_stores_nothing_and_fails_the_run(self):
-        claude = FakeClaude(returncode=1)
-        with self.assertLogs("catalog.import_hn", "ERROR"), self.assertRaises(CommandError):
-            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+    def test_non_zero_exit_stores_nothing(self):
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(returncode=1))
         self.assertEqual(Video.objects.count(), 0)
 
-    def test_is_error_stores_nothing_and_fails_the_run(self):
-        claude = FakeClaude(is_error=True)
-        with self.assertLogs("catalog.import_hn", "ERROR"), self.assertRaises(CommandError):
-            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+    def test_is_error_stores_nothing(self):
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(is_error=True))
         self.assertEqual(Video.objects.count(), 0)
+
+    def scripted_run(self, claude, count=MANY):
+        ids = [vid(n) for n in range(count)]
+        self.run_import([story(watch(i)) for i in ids], [item(i) for i in ids], claude)
+
+    def test_failed_call_is_retried_after_2_4_then_8_seconds(self):
+        claude = Scripted(failures=3)
+        self.scripted_run(claude, 1)
+        self.assertEqual(self.waits(), [2, 4, 8])
+        self.assertEqual((len(claude.calls), Video.objects.count()), (4, 1))
+
+    def test_batch_failing_every_retry_is_skipped_and_later_batches_still_run(self):
+        self.scripted_run(Scripted(failures=4))  # first call plus its 3 retries
+        self.assertEqual(self.waits(), [2, 4, 8])
+        self.assertEqual(Video.objects.count(), MANY - BATCH)
+
+    def test_usage_limit_stops_the_run_without_retrying(self):
+        claude = Scripted(failures=99, text="Claude AI usage limit reached|1700000000")
+        with self.assertRaises(CommandError):
+            self.scripted_run(claude)
+        self.assertEqual((len(claude.calls), self.sleep.call_count, Video.objects.count()), (1, 0, 0))
 
     def test_videos_youtube_rejected_are_never_labelled(self):
         claude = FakeClaude()

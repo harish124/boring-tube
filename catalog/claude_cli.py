@@ -10,8 +10,22 @@ TIMEOUT_SECONDS = 120
 ERROR_TEXT_CHARS = 200
 
 
+# UNVERIFIED wording: the real usage-limit message was never seen; match loosely, lower-cased.
+USAGE_LIMIT_PHRASES = ("usage limit", "limit reached")
+
+
 class CliError(Exception):
     """The CLI failed, timed out, was missing, or answered with something unusable."""
+
+
+class UsageLimitError(CliError):
+    """The subscription's usage limit is hit; retrying cannot help until it resets."""
+
+
+def cli_error(message: str, detail: str) -> CliError:
+    """A UsageLimitError when `detail` reads like a usage-limit message, else a plain CliError."""
+    is_limit = any(phrase in detail.lower() for phrase in USAGE_LIMIT_PHRASES)
+    return (UsageLimitError if is_limit else CliError)(message)
 
 
 def ask_json(prompt: str, schema: dict) -> dict:
@@ -27,11 +41,13 @@ def ask_json(prompt: str, schema: dict) -> dict:
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise CliError(f"claude cli did not run: {exc!r}") from exc
     if done.returncode != 0:
-        raise CliError(f"claude cli exited {done.returncode}: {done.stderr[:ERROR_TEXT_CHARS]}")
+        raise cli_error(f"claude cli exited {done.returncode}: {done.stderr[:ERROR_TEXT_CHARS]}",
+                        done.stderr + done.stdout)
     try:
         body = json.loads(done.stdout)
     except ValueError as exc:
         raise CliError("claude cli output is not json") from exc
     if body.get("is_error") or not isinstance(body.get("structured_output"), dict):
-        raise CliError(f"claude cli reported an error: {str(body.get('result'))[:ERROR_TEXT_CHARS]}")
+        result = str(body.get("result"))
+        raise cli_error(f"claude cli reported an error: {result[:ERROR_TEXT_CHARS]}", result)
     return body["structured_output"]
