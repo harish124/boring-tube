@@ -21,6 +21,10 @@ DEFAULT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 MAX_IDS_PER_CALL = 50
 REQUEST_TIMEOUT_SECONDS = 10
 VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
+VIDEO_PATH_PATTERN = re.compile(r"^/(?:shorts|embed|live)/([^/]+)")
+# A watch link is /watch?v=<id>; parse_query_string maps each key to a list of values.
+WATCH_PATH = "/watch"
+VIDEO_ID_QUERY_KEY = "v"
 ISO_DURATION_PATTERN = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
                  "youtube-nocookie.com", "www.youtube-nocookie.com"}
@@ -115,10 +119,12 @@ def extract_video_id(url: str) -> str | None:
     if parts.hostname in ("youtu.be", "www.youtu.be"):
         video_id_candidate = parts.path.lstrip("/")
     elif parts.hostname in YOUTUBE_HOSTS:
-        if parts.path == "/watch":
-            video_id_candidate = (parse_query_string(parts.query).get("v") or [""])[0]
+        if parts.path == WATCH_PATH:
+            watch_ids = parse_query_string(parts.query).get(VIDEO_ID_QUERY_KEY, [])
+            video_id_candidate = watch_ids[0] if watch_ids else ""
         else:
-            match = re.match(r"^/(?:shorts|embed|live)/([^/]+)", parts.path)
+            log.debug("not a /watch link, looking for a shorts, embed or live path: %s", parts.path)
+            match = VIDEO_PATH_PATTERN.match(parts.path)
             video_id_candidate = match.group(1) if match else ""
     else:
         log.debug("not a YouTube video link: host %s", parts.hostname)
