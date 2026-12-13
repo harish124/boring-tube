@@ -13,6 +13,8 @@ REQUEST_TIMEOUT_SECONDS = 30
 HTTP_UNAUTHORIZED = 401
 # The only host allowed over plain http, so local testing needs no certificate.
 PLAINTEXT_HOST = "localhost"
+# Enough rejected rows in the error to diagnose without flooding the terminal.
+REJECTED_SHOWN = 3
 
 
 class AppError(Exception):
@@ -36,7 +38,15 @@ class AppClient:
         self.base_url, self.token = validate_app_url(app_url), token
 
     def get_json(self, path: str) -> dict:
-        request = Request(self.base_url + path, headers={"Authorization": f"Bearer {self.token}"})
+        return self.call(path)
+
+    def call(self, path: str, body: dict | None = None) -> dict:
+        """GET, or POST of `body` as JSON; any failure raises AppError."""
+        headers = {"Authorization": f"Bearer {self.token}"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = Request(self.base_url + path, headers=headers,
+                          data=None if body is None else json.dumps(body).encode())
         try:
             with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
                 return json.load(response)
@@ -61,3 +71,9 @@ class AppClient:
             ids += page["ids"]
             cursor = page["next"]
         return ids
+
+    def upload(self, videos: list[dict], parked: list[dict]) -> None:
+        """Send one batch; raises AppError if the App rejects any row, so the run stops."""
+        answer = self.call("/api/videos/", {"videos": videos, "parked": parked})
+        if answer["rejected"]:
+            raise AppError(f"the App rejected rows: {answer['rejected'][:REJECTED_SHOWN]}")
