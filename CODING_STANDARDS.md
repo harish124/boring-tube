@@ -17,18 +17,15 @@ No linter can check these. A reviewer looks for each one.
 - **One try covers the whole step, not one statement.** Run, parse and read the answer inside a single `try`, then catch the few expected errors once.
 - **A fixed value gets a named constant.** CLI flags and prompt text that never change are constants, not literals inside a function.
 
-## Enforced elsewhere
+## Enforced by `tools/check_standards.py`
 
-Mechanical rules run in a local, untracked pre-push hook (`.git/hooks/pre-push`):
+The checker is in the repo. Each developer runs it from a local, untracked pre-push hook (`.git/hooks/pre-push`) that also runs `ruff` (including McCabe complexity over 10) and the Django test suite. There is no CI job.
 
-- no magic numbers outside a named constant (0, 1 and -1 are fine; `max_length=` style keywords are exempt)
+- no magic numbers outside a named constant (0, 1 and -1 are fine, but not 0 as a fallback: `.get(key, 0)` and `x or 0` need a named constant)
 - no function over 30 lines
 - no comment block over 2 lines and no docstring over 3 lines: the code is the source of truth
-- no one-letter names (name it by its role)
-- no vague variable names (`temp`, `data`, `best`, `tmp`, `res`, `ret`, `val`, `info`, `stuff`, `thing`, `foo`, `bar`)
-- the first statement of every `except` clause logs the error (`log`, `logger` or `logging`)
-- no function with McCabe complexity over 10 (`ruff` rule `C901`)
-- `ruff check`
-- the Django test suite
-
-The hook and its checker (`.git/boring-tube-local/check_standards.py`) are not in the repo. They are not repeated here.
+- no one-letter names, and no vague ones (`temp`, `data`, `res`, `resp`, `qs`, `cand` ...)
+- no name ending in `_re`: call a pattern `ISO_DURATION_PATTERN`, by what it matches
+- the first statement of every `except` clause logs the error
+- the first statement of every `try` logs what is about to run
+- a `return` of nothing or an empty value (`None`, `{}`, `[]`) is preceded by a log line saying why

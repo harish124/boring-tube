@@ -21,6 +21,7 @@ class Command(BaseCommand):
         for batch_number, offset in enumerate(range(0, len(videos), step), start=1):
             batch = videos[offset:offset + step]
             try:
+                log.debug("trying: found = youtube.fetch_details([video.youtube_id fo")
                 found = youtube.fetch_details([video.youtube_id for video in batch])
             except youtube.YouTubeError as exc:
                 log.error("refresh batch %d failed (%d videos, first id %s): %s", batch_number, len(batch), batch[0].youtube_id, exc)

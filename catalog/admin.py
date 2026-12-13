@@ -47,6 +47,7 @@ class AddVideoForm(forms.ModelForm):
         if Video.objects.filter(youtube_id=vid).exists():
             raise forms.ValidationError("That video is already in the Catalog.")
         try:
+            log.debug("trying: details = youtube.fetch_details([vid]).get(vid)")
             details = youtube.fetch_details([vid]).get(vid)
         except ImproperlyConfigured as exc:
             log.error("youtube not configured: %s", exc)

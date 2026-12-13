@@ -6,20 +6,24 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from urllib.error import URLError
-from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.parse import parse_qs as parse_query_string, urlencode, urlparse
 from urllib.request import urlopen
 
 log = logging.getLogger(__name__)
 
 API_KEY_ENV = "YOUTUBE_API_KEY"
-VIDEOS_LIST_URL = "https://www.googleapis.com/youtube/v3/videos"
+VIDEOS_URL_ENV = "YOUTUBE_VIDEOS_URL"
+# Overridable so a moved endpoint needs no code change; read per call, so a new value applies on the next run.
+DEFAULT_VIDEOS_URL = "https://www.googleapis.com/youtube/v3/videos"
 # videos.list accepts at most 50 ids per call.
 MAX_IDS_PER_CALL = 50
 REQUEST_TIMEOUT_SECONDS = 10
-VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-DURATION_RE = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
+VIDEO_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{11}$")
+ISO_DURATION_PATTERN = re.compile(r"^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$")
 YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com",
                  "youtube-nocookie.com", "www.youtube-nocookie.com"}
+# An ISO duration omits units that are zero, and a video may hide its counts: both mean none.
+NO_COUNT = 0
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600
 HOURS_PER_DAY = 24
@@ -43,7 +47,7 @@ class VideoDetails:
 
 
 def _seconds(iso_duration: str) -> int:
-    days, hours, minutes, seconds = (int(part or 0) for part in DURATION_RE.match(iso_duration).groups())
+    days, hours, minutes, seconds = (int(part or NO_COUNT) for part in ISO_DURATION_PATTERN.match(iso_duration).groups())
     return (days * HOURS_PER_DAY + hours) * SECONDS_PER_HOUR + minutes * SECONDS_PER_MINUTE + seconds
 
 
@@ -59,8 +63,9 @@ def _request_items(ids: list[str]) -> list[dict]:
         "key": key,
     })
     try:
-        with urlopen(f"{VIDEOS_LIST_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
-            return json.load(resp)["items"]
+        log.debug("trying: with urlopen(f'{os.environ.get(VIDEOS_URL_ENV, DEF")
+        with urlopen(f"{os.environ.get(VIDEOS_URL_ENV, DEFAULT_VIDEOS_URL)}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            return json.load(response)["items"]
     except (URLError, OSError, ValueError, KeyError) as exc:  # HTTPError is a URLError
         log.error("videos.list failed: %r", exc)  # exc, never the URL: it carries the API key
         raise YouTubeError(f"videos.list failed: {exc!r}") from exc
@@ -72,8 +77,8 @@ def _to_details(item: dict) -> VideoDetails:
         title=item["snippet"]["title"],
         description=item["snippet"].get("description", ""),
         duration_seconds=_seconds(item["contentDetails"]["duration"]),
-        views=int(stats.get("viewCount", 0)),
-        likes=int(stats.get("likeCount", 0)),
+        views=int(stats.get("viewCount", NO_COUNT)),
+        likes=int(stats.get("likeCount", NO_COUNT)),
         uploaded_at=date.fromisoformat(item["snippet"]["publishedAt"][:ISO_DATE_LENGTH]),
         embeddable=bool(item.get("status", {}).get("embeddable", False)),
     )
@@ -84,6 +89,7 @@ def fetch_details(ids: list[str]) -> dict[str, VideoDetails]:
     if len(ids) > MAX_IDS_PER_CALL:
         raise ValueError(f"at most {MAX_IDS_PER_CALL} ids per call")
     if not ids:
+        log.debug("no ids to look up, skipping the YouTube call")
         return {}
     return {
         item["id"]: _to_details(item)
@@ -96,20 +102,26 @@ def extract_video_id(url: str) -> str | None:
     """The 11-character video id in a YouTube link, or None if it is not a video link."""
     url = url.strip()
     if "://" not in url:
+        log.debug("video link has no scheme, assuming https: %s", url)
         url = "https://" + url
     try:
+        log.debug("parsing video link: %s", url)
         parts = urlparse(url)
     except ValueError as exc:
         log.warning("unparseable video link: %s", exc)
         return None
     if parts.hostname in ("youtu.be", "www.youtu.be"):
-        cand = parts.path.lstrip("/")
+        video_id_candidate = parts.path.lstrip("/")
     elif parts.hostname in YOUTUBE_HOSTS:
         if parts.path == "/watch":
-            cand = (parse_qs(parts.query).get("v") or [""])[0]
+            video_id_candidate = (parse_query_string(parts.query).get("v") or [""])[0]
         else:
             match = re.match(r"^/(?:shorts|embed|live)/([^/]+)", parts.path)
-            cand = match.group(1) if match else ""
+            video_id_candidate = match.group(1) if match else ""
     else:
+        log.debug("not a YouTube video link: host %s", parts.hostname)
         return None
-    return cand if VIDEO_ID_RE.match(cand) else None
+    if VIDEO_ID_PATTERN.match(video_id_candidate):
+        return video_id_candidate
+    log.debug("not an 11-character video id: %r", video_id_candidate)
+    return None

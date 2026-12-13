@@ -4,6 +4,8 @@ import logging
 from feeder import claude_cli, hn_state, labelling, youtube
 from feeder.app_client import AppClient
 
+# A video never skipped before has no entry in the skip counts.
+NO_COUNT = 0
 log = logging.getLogger("feeder.importer")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
@@ -26,6 +28,7 @@ def skip_reason(details: youtube.VideoDetails | None) -> str | None:
         return "too_short"
     if not details.embeddable:
         return "not_embeddable"
+    log.debug("video qualifies: %s", details.title)
     return None
 
 
@@ -67,7 +70,7 @@ def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
     """Add one skip per id; ids that reach MAX_LABEL_SKIPS come back as parked rows to upload."""
     parked = []
     for video_id in video_ids:
-        counts[video_id] = counts.get(video_id, 0) + 1
+        counts[video_id] = counts.get(video_id, NO_COUNT) + 1
         if counts[video_id] >= MAX_LABEL_SKIPS:
             parked.append({"youtube_id": video_id, "error_code": LABEL_SKIPPED, "attempts": counts[video_id]})
     return parked
@@ -88,6 +91,7 @@ def label_and_build(passed: list[str], found: dict, posts: dict, categories: lis
 def import_batch(batch: list[str], posts: dict, categories: list[str], counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
     """(video rows, parked rows, any label call failed) for one batch of ids; raises ImportBatchFailed."""
     try:
+        log.debug("trying: found = youtube.fetch_details(batch)")
         found = youtube.fetch_details(batch)
         passed, parked = check_batch(batch, found)
         rows, skipped, label_failed = label_and_build(passed, found, posts, categories, counts)
@@ -106,6 +110,7 @@ def import_all(client: AppClient, ids: list[str], posts: dict, categories: list[
     step = youtube.MAX_IDS_PER_CALL
     for number, offset in enumerate(range(0, len(ids), step), start=1):
         try:
+            log.debug("trying: rows, parked, label_failed = import_batch(ids[offs")
             rows, parked, label_failed = import_batch(ids[offset:offset + step], posts, categories, counts)
         except ImportBatchFailed as exc:
             log.error("import batch %d failed, retries next run: %s", number, exc)

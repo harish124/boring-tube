@@ -84,6 +84,7 @@ def _store_video(row):
     video = Video(youtube_id=row.get("youtube_id"), category=category, **_fields(row, VIDEO_FIELDS))
     video.full_clean(validate_unique=False)
     try:
+        logger.debug("trying: video.save()")
         video.save()
     except IntegrityError:  # another request stored this youtube_id first: a duplicate
         logger.info("upload race on %s, counted as duplicate", video.youtube_id)
@@ -108,6 +109,7 @@ def _store_rows(rows, store):
     accepted, rejected = [], []
     for row in rows:
         try:
+            logger.debug("trying: with transaction.atomic():")
             with transaction.atomic():  # per row: one bad row never undoes the good ones
                 store(row)
             accepted.append(row["youtube_id"])
@@ -120,6 +122,7 @@ def _store_rows(rows, store):
 def _parse_upload(request):
     """Returns (videos, parked) lists from the request body, or None when the shape is wrong."""
     try:
+        logger.debug("trying: body = json.loads(request.body)")
         body = json.loads(request.body)
     except ValueError:
         logger.warning("upload body is not JSON")

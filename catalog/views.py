@@ -28,6 +28,7 @@ def categories(request):
 
 def _int(value, default):
     try:
+        log.debug("trying: return int(value)")
         return int(value)
     except (TypeError, ValueError) as exc:
         log.warning("bad query parameter %r, using default: %s", value, exc)

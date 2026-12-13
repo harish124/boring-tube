@@ -18,6 +18,7 @@ def state_path() -> Path:
 
 def read_last_run() -> int | None:
     try:
+        log.debug("trying: return int(state_path().read_text())")
         return int(state_path().read_text())
     except (FileNotFoundError, ValueError) as exc:  # empty or corrupt counts as never run
         log.warning("no usable last-run file, treating as never run: %s", exc)
@@ -54,6 +55,7 @@ class SkipCountsError(Exception):
 def read_skip_counts() -> dict[str, int]:
     path = skip_counts_path()
     try:
+        log.debug("trying: counts = json.loads(path.read_text())")
         counts = json.loads(path.read_text())
     except FileNotFoundError:  # first run: nothing skipped yet
         log.info("no skip counts file yet, starting from none")
