@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -157,6 +158,24 @@ class ImportJobTests(unittest.TestCase):
             self.assertEqual(self.app.parked(), [])
         self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
         self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "error_code": "LABEL_SKIPPED", "attempts": 3}])
+
+    def test_failed_label_call_still_uploads_parked_and_labelled_rows_and_ends_non_zero(self):
+        base = FakeClaude()
+
+        def claude(command, **kwargs):
+            if "dddddddddd1" in kwargs["input"]:
+                return subprocess.CompletedProcess(command, 1, "", "boom")
+            return base(command, **kwargs)
+
+        ids = ["aaaaaaaaaa1", "bbbbbbbbbb1", "cccccccccc1", "dddddddddd1"]
+        with mock.patch("import_job.labelling.LABEL_BATCH_SIZE", 2), mock.patch("import_job.labelling.sleep"):
+            code, _, _ = self.go([story(one) for one in ids],
+                                 [item(ids[0], duration="PT30S")] + [item(one) for one in ids[1:]], claude=claude)
+        self.assertNotEqual(code, 0)
+        self.assertEqual([row["youtube_id"] for row in self.app.parked()], [ids[0]])
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ids[1:3])
+        self.assertIsNone(self.checkpoint())
+        self.assertEqual(hn_state.read_skip_counts(), {})
 
     def test_failed_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
         code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=500))

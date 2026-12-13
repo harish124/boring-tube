@@ -74,32 +74,30 @@ def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
 
 
 def label_and_build(passed: list[str], found: dict, posts: dict, categories: list[str],
-                    counts: dict[str, int]) -> tuple[list[dict], list[dict]]:
-    """(video rows for the ids Claude labelled, parked rows for ids skipped for the last time)."""
+                    counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
+    """(video rows for the ids Claude labelled, parked rows for ids skipped for the last time, any label call failed)."""
     items = [labelling.LabelInput(video_id, posts[video_id][1], found[video_id].title) for video_id in passed]
     labels, failed = labelling.label_all(items, categories)
-    if failed:
-        raise ImportBatchFailed("a label call failed; those videos retry next run")
     # A failed call is not an answer: only ids from answered batches can be skips.
-    parked = count_skips([video_id for video_id in passed if video_id not in labels], counts)
+    parked = count_skips([video_id for video_id in passed if video_id not in labels and video_id not in failed], counts)
     rows = [build_video_row(video_id, found[video_id], labels[video_id], posts[video_id][0])
             for video_id in passed if video_id in labels]
-    return rows, parked
+    return rows, parked, bool(failed)
 
 
-def import_batch(batch: list[str], posts: dict, categories: list[str], counts: dict[str, int]) -> tuple[list[dict], list[dict]]:
-    """(video rows, parked rows) for one batch of ids; raises ImportBatchFailed."""
+def import_batch(batch: list[str], posts: dict, categories: list[str], counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
+    """(video rows, parked rows, any label call failed) for one batch of ids; raises ImportBatchFailed."""
     try:
         found = youtube.fetch_details(batch)
         passed, parked = check_batch(batch, found)
-        rows, skipped = label_and_build(passed, found, posts, categories, counts)
+        rows, skipped, label_failed = label_and_build(passed, found, posts, categories, counts)
     except claude_cli.UsageLimitError as exc:
         log.error("claude usage limit reached at batch starting %s: %s", batch[0], exc)
         raise
     except (youtube.YouTubeError, claude_cli.CliError) as exc:
         log.error("import batch failed (%d videos, first id %s): %s", len(batch), batch[0], exc)
         raise ImportBatchFailed(str(exc)) from exc
-    return rows, parked + skipped
+    return rows, parked + skipped, label_failed
 
 
 def import_all(client: AppClient, ids: list[str], posts: dict, categories: list[str]) -> list[int]:
@@ -108,11 +106,14 @@ def import_all(client: AppClient, ids: list[str], posts: dict, categories: list[
     step = youtube.MAX_IDS_PER_CALL
     for number, offset in enumerate(range(0, len(ids), step), start=1):
         try:
-            rows, parked = import_batch(ids[offset:offset + step], posts, categories, counts)
+            rows, parked, label_failed = import_batch(ids[offset:offset + step], posts, categories, counts)
         except ImportBatchFailed as exc:
             log.error("import batch %d failed, retries next run: %s", number, exc)
             failed.append(number)
             continue
         client.upload(rows, parked)  # an AppError stops the run before counts or checkpoint move
         hn_state.write_skip_counts(counts)
+        if label_failed:  # the good rows are uploaded; only the failed ids wait for the next run
+            log.error("import batch %d had failed label calls, those ids retry next run", number)
+            failed.append(number)
     return failed
