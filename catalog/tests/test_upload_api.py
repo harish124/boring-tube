@@ -84,6 +84,15 @@ class UploadApiTests(TestCase):
         self.post({"videos": [video_row(views=1, hidden=False)]})
         self.assertTrue(Video.objects.get().hidden)
 
+    def test_new_video_cannot_start_unavailable(self):
+        self.post({"videos": [video_row(unavailable=True)]})
+        self.assertFalse(Video.objects.get().unavailable)
+
+    def test_update_on_an_already_invalid_stored_row_only_checks_sent_fields(self):
+        self.post({"videos": [video_row()]})
+        Video.objects.update(title="x" * 400)
+        self.assertEqual(self.post({"videos": [{"youtube_id": FIRST_ID, "views": 7}]}).json()["accepted"], [FIRST_ID])
+
     def test_update_with_unknown_category_is_rejected_and_row_unchanged(self):
         self.post({"videos": [video_row()]})
         body = self.post({"videos": [video_row(category="Cooking", views=1)]}).json()

@@ -60,8 +60,10 @@ def known_ids(request):
 
 
 MAX_ROWS_PER_UPLOAD = 50  # per list, so one call stays a short database transaction
-# The fields an upload may set or update. `hidden` is the owner's alone and is never taken from a row.
-VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points", "unavailable")
+# `hidden` is the owner's alone and is never taken from a row.
+VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points")
+# A refresh may also flag a Video YouTube no longer serves; a new Video always starts available.
+UPDATE_FIELDS = VIDEO_FIELDS + ("unavailable",)
 PARKED_FIELDS = ("error_code", "attempts")
 HTTP_BAD_REQUEST = 400
 HTTP_METHOD_NOT_ALLOWED = 405
@@ -83,13 +85,14 @@ def _category_named(name):
 
 
 def _update_video(video, row):
-    """Apply the fields present in row to a stored Video. Raises ValidationError."""
+    """Apply the fields present in row to a stored Video, writing only those columns. Raises ValidationError."""
+    changes = _fields(row, UPDATE_FIELDS)
     if "category" in row:
-        video.category = _category_named(row["category"])
-    for name, value in _fields(row, VIDEO_FIELDS).items():
+        changes["category"] = _category_named(row["category"])
+    for name, value in changes.items():
         setattr(video, name, value)
-    video.full_clean(validate_unique=False)
-    video.save()
+    video.full_clean(validate_unique=False, exclude=[f.name for f in video._meta.fields if f.name not in changes])
+    video.save(update_fields=list(changes))
 
 
 def _store_video(row):
@@ -104,7 +107,7 @@ def _store_video(row):
         logger.debug("trying: video.save()")
         video.save()
     except IntegrityError:  # another request stored this youtube_id first: a duplicate
-        logger.info("upload race on %s, counted as duplicate", video.youtube_id)
+        logger.info("upload race on %s, kept the first row", video.youtube_id)
 
 
 def _store_parked(row):
@@ -164,7 +167,7 @@ def upload_videos(request):
     if parsed is None:
         return _error(f"body must be JSON with videos and parked lists of at most {MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
     videos, parked = parsed
-    # Rows commit one by one: the job stops on any rejection but re-sends safely, as duplicates are accepted.
+    # Rows commit one by one: the job stops on any rejection and may re-send, which re-applies the same values.
     done_videos, bad_videos = _store_rows(videos, _store_video)
     done_parked, bad_parked = _store_rows(parked, _store_parked)
     return JsonResponse({"accepted": done_videos + done_parked, "rejected": bad_videos + bad_parked})
