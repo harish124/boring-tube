@@ -1,4 +1,4 @@
-"""The Import job's run entry, with the network stubbed at urlopen (the edge)."""
+"""The Feeder's run entry, with the network stubbed at urlopen (the edge)."""
 import io
 import json
 import os
@@ -10,7 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 from urllib.error import HTTPError
 
-from import_job import run
+from feeder import run
 
 TOKEN = "secret-token"
 HTTPS_APP = "https://boring.example.com"
@@ -57,8 +57,8 @@ def run_job(app_url: str | None, fake_app: FakeApp) -> tuple[int, str, str]:
 
     with tempfile.TemporaryDirectory() as state_dir, \
             mock.patch.dict(os.environ, {"HN_IMPORT_STATE_FILE": os.path.join(state_dir, "hn_last_run")}), \
-            mock.patch("import_job.hacker_news.urlopen", no_stories), \
-            mock.patch("import_job.app_client.urlopen", fake_app), redirect_stdout(out), redirect_stderr(err):
+            mock.patch("feeder.hacker_news.urlopen", no_stories), \
+            mock.patch("feeder.app_client.urlopen", fake_app), redirect_stdout(out), redirect_stderr(err):
         code = run.main(environ)
     return code, out.getvalue(), err.getvalue()
 
@@ -103,7 +103,7 @@ class RunTests(unittest.TestCase):
         self.assertIn("token", err.lower())
 
     def test_job_imports_without_django_installed(self):
-        script = "import sys; sys.modules['django'] = None; import import_job.run"
+        script = "import sys; sys.modules['django'] = None; import feeder.run"
         done = subprocess.run([sys.executable, "-c", script], cwd=REPO_ROOT, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr)
 

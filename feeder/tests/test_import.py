@@ -1,4 +1,4 @@
-"""The Import job end to end: Hacker News, YouTube, the App and the Claude CLI are stubbed at the edge."""
+"""The Feeder end to end: Hacker News, YouTube, the App and the Claude CLI are stubbed at the edge."""
 import io
 import json
 import os
@@ -11,8 +11,8 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
-from import_job import hn_state, run
-from import_job.tests.fake_claude import FakeClaude
+from feeder import hn_state, run
+from feeder.tests.fake_claude import FakeClaude
 
 APP = "https://boring.example.com"
 CATEGORIES = ["Miscellaneous", "Music"]
@@ -114,10 +114,10 @@ class ImportJobTests(unittest.TestCase):
         self.app, self.algolia, self.youtube = app or FakeApp(), FakeAlgolia(stories), FakeYouTube(items)
         environ = {run.APP_URL_ENV: APP, run.TOKEN_ENV: TOKEN}
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch("import_job.app_client.urlopen", self.app), \
-                mock.patch("import_job.hacker_news.urlopen", self.algolia), \
-                mock.patch("import_job.youtube.urlopen", self.youtube), \
-                mock.patch("import_job.claude_cli.subprocess.run", claude or self.claude), \
+        with mock.patch("feeder.app_client.urlopen", self.app), \
+                mock.patch("feeder.hacker_news.urlopen", self.algolia), \
+                mock.patch("feeder.youtube.urlopen", self.youtube), \
+                mock.patch("feeder.claude_cli.subprocess.run", claude or self.claude), \
                 mock.patch("time.time", return_value=NOW), redirect_stdout(out), redirect_stderr(err):
             code = run.main(environ, list(flags))
         return code, out.getvalue(), err.getvalue()
@@ -168,7 +168,7 @@ class ImportJobTests(unittest.TestCase):
             return base(command, **kwargs)
 
         ids = ["aaaaaaaaaa1", "bbbbbbbbbb1", "cccccccccc1", "dddddddddd1"]
-        with mock.patch("import_job.labelling.LABEL_BATCH_SIZE", 2), mock.patch("import_job.labelling.sleep"):
+        with mock.patch("feeder.labelling.LABEL_BATCH_SIZE", 2), mock.patch("feeder.labelling.sleep"):
             code, _, _ = self.go([story(one) for one in ids],
                                  [item(ids[0], duration="PT30S")] + [item(one) for one in ids[1:]], claude=claude)
         self.assertNotEqual(code, 0)

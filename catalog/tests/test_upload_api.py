@@ -1,4 +1,4 @@
-"""POST /api/videos/: the Import job uploads finished Videos and parked ids.
+"""POST /api/videos/: the Feeder uploads finished Videos and parked ids.
 
 Request JSON:
   {"videos": [{"youtube_id", "category" (a Category name), "title", "description",

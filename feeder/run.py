@@ -1,4 +1,4 @@
-"""The Import job's run entry: fetch, check, label and upload new videos. Exit code 0 means success."""
+"""The Feeder's run entry: fetch, check, label and upload new videos. Exit code 0 means success."""
 import argparse
 import logging
 import os
@@ -6,8 +6,8 @@ import sys
 import time
 from collections.abc import Mapping, Sequence
 
-from import_job import claude_cli, hacker_news, hn_state, importer, youtube
-from import_job.app_client import AppClient, AppError
+from feeder import claude_cli, hacker_news, hn_state, importer, youtube
+from feeder.app_client import AppClient, AppError
 
 log = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ MISCELLANEOUS = "Miscellaneous"
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="python -m import_job", description=__doc__)
+    parser = argparse.ArgumentParser(prog="python -m feeder", description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
     mode.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
@@ -56,10 +56,10 @@ def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> i
     try:
         missing = [name for name in (APP_URL_ENV, TOKEN_ENV) if not environ.get(name)]
         if missing:
-            raise AppError(f"set {' and '.join(missing)} before running the Import job")
+            raise AppError(f"set {' and '.join(missing)} before running the Feeder")
         run_import(AppClient(environ[APP_URL_ENV], environ[TOKEN_ENV]), args)
     except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError) as exc:
-        log.error("import job stopped: %s", exc)
-        print(f"Import job stopped: {exc}", file=sys.stderr)
+        log.error("feeder stopped: %s", exc)
+        print(f"Feeder stopped: {exc}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK

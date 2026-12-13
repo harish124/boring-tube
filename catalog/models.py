@@ -77,7 +77,7 @@ def hash_token(secret):
 
 
 class ImportToken(models.Model):
-    """Lets the Import job upload for one day. Only the SHA-256 hash of the secret is stored."""
+    """Lets the Feeder upload for one day. Only the SHA-256 hash of the secret is stored."""
 
     token_hash = models.CharField(max_length=64, unique=True)
     created_at = models.DateTimeField(default=timezone.now)

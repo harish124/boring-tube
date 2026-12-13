@@ -4,9 +4,9 @@ import logging
 from dataclasses import dataclass
 from time import sleep
 
-from import_job import claude_cli
+from feeder import claude_cli
 
-log = logging.getLogger("import_job.labelling")
+log = logging.getLogger("feeder.labelling")
 # Doubling waits (2s, 4s, 8s) give a brief outage time to clear without stalling a run for long.
 RETRY_WAITS_SECONDS = (2, 4, 8)
 # Fifty titles per call keeps the answer short and a full history to about 72 calls.

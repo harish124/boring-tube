@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from import_job import hn_state
+from feeder import hn_state
 
 
 class SkipCountsTests(unittest.TestCase):

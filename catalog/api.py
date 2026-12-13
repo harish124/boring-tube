@@ -1,4 +1,4 @@
-"""Token-protected API for the Import job."""
+"""Token-protected API for the Feeder."""
 import json
 import logging
 from functools import wraps
@@ -13,7 +13,7 @@ from catalog.models import Category, ImportToken, ParkedVideo, Video
 logger = logging.getLogger(__name__)
 
 BEARER_PREFIX = "Bearer "
-# HTTP "Unauthorized": the status the Import job treats as "stop and create a new token".
+# HTTP "Unauthorized": the status the Feeder treats as "stop and create a new token".
 HTTP_UNAUTHORIZED = 401
 
 
@@ -36,9 +36,9 @@ def categories(request):
     return JsonResponse({"categories": list(Category.objects.values_list("name", flat=True))})
 
 
-# The Import job asks for ids in pages this big; a full page carries a cursor to the next one.
+# The Feeder asks for ids in pages this big; a full page carries a cursor to the next one.
 KNOWN_IDS_PAGE_SIZE = 1000
-# Same limit as the Import job: from this many skips a LABEL_SKIPPED id stays parked.
+# Same limit as the Feeder: from this many skips a LABEL_SKIPPED id stays parked.
 MAX_LABEL_SKIPS = 3
 
 

@@ -6,7 +6,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest import mock
 
-from import_job.app_client import AppClient, AppError
+from feeder.app_client import AppClient, AppError
 
 LOCAL_HOST = "127.0.0.1"
 TOKEN = "secret-token"
@@ -49,7 +49,7 @@ class FakeResponse(io.BytesIO):
 
 
 def answering(body: str):
-    return mock.patch("import_job.app_client.urlopen", lambda request, timeout=None: FakeResponse(body.encode()))
+    return mock.patch("feeder.app_client.urlopen", lambda request, timeout=None: FakeResponse(body.encode()))
 
 
 class RedirectTests(unittest.TestCase):

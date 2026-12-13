@@ -1,10 +1,10 @@
 """Import Hacker News stories that link to YouTube: check, label and upload them to the App in batches."""
 import logging
 
-from import_job import claude_cli, hn_state, labelling, youtube
-from import_job.app_client import AppClient
+from feeder import claude_cli, hn_state, labelling, youtube
+from feeder.app_client import AppClient
 
-log = logging.getLogger("import_job.importer")
+log = logging.getLogger("feeder.importer")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
 # Three skips: one can be a fluke of the model, three means this title will not get a label.
