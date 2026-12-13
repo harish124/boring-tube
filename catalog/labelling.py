@@ -34,22 +34,27 @@ def build_prompt(batch: list[LabelInput]) -> str:
     return INSTRUCTION + json.dumps(items)
 
 
+def valid_row(row, asked: set[str], categories: list[str]) -> bool:
+    """A dict row naming a sent id with an existing category; anything else is ignored."""
+    if not isinstance(row, dict):
+        return False
+    youtube_id, category = row.get("id"), row.get("category")
+    return isinstance(youtube_id, str) and youtube_id in asked and category in categories
+
+
 def label_batch(batch: list[LabelInput], categories: list[str]) -> dict[str, str]:
-    """Valid answers only: ids outside the batch, repeated ids and unknown categories are dropped."""
+    """Valid answers only: malformed rows, ids outside the batch, repeats and unknown categories are dropped."""
     answer = claude_cli.ask_json(build_prompt(batch), build_schema(categories))
     asked = {one.youtube_id for one in batch}
-    seen: set[str] = set()
     labels: dict[str, str] = {}
     for row in answer.get("labels", []):
-        youtube_id, category = row.get("id"), row.get("category")
-        if youtube_id in asked and youtube_id not in seen and category in categories:
-            labels[youtube_id] = category
-        seen.add(youtube_id)
+        if valid_row(row, asked, categories) and row["id"] not in labels:
+            labels[row["id"]] = row["category"]
     return labels
 
 
 def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str, str]:
-    """Retry a failed call after each wait; once retries run out, store nothing for the batch (next run retries)."""
+    """Retry a failed call after each wait; once retries run out, raise CliError for the caller to record."""
     for wait in (*RETRY_WAITS_SECONDS, None):
         try:
             return label_batch(batch, categories)
@@ -57,17 +62,24 @@ def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str
             raise
         except claude_cli.CliError as exc:
             if wait is None:
-                log.error("label batch skipped after %d retries (first id %s): %s",
+                log.error("label batch failed after %d retries (first id %s): %s",
                           len(RETRY_WAITS_SECONDS), batch[0].youtube_id, exc)
-                return {}
+                raise
             log.warning("label call failed, retrying in %ds: %s", wait, exc)
             sleep(wait)
-    return {}
+    raise AssertionError("unreachable")
 
 
-def label_all(items: list[LabelInput], categories: list[str]) -> dict[str, str]:
-    """Label in sequential batches; a UsageLimitError propagates, other failed batches are skipped."""
+def label_all(items: list[LabelInput], categories: list[str]) -> tuple[dict[str, str], set[str]]:
+    """(labels, ids of batches that failed). A UsageLimitError propagates; failed batches are left for the next run."""
     labels: dict[str, str] = {}
+    failed: set[str] = set()
     for offset in range(0, len(items), LABEL_BATCH_SIZE):
-        labels |= label_with_retry(items[offset:offset + LABEL_BATCH_SIZE], categories)
-    return labels
+        batch = items[offset:offset + LABEL_BATCH_SIZE]
+        try:
+            labels |= label_with_retry(batch, categories)
+        except claude_cli.UsageLimitError:
+            raise
+        except claude_cli.CliError:
+            failed |= {one.youtube_id for one in batch}
+    return labels, failed

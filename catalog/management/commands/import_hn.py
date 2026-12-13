@@ -13,7 +13,7 @@ log = logging.getLogger("catalog.import_hn")
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
 # Three skips: one can be a fluke of the model, three means this title will not get a label.
 MAX_LABEL_SKIPS = 3
-SKIP_REASONS = ("duplicate", "already_in_catalog", "unavailable", "too_short", "not_embeddable")
+SKIP_REASONS = ("duplicate", "already_in_catalog", "parked", "unavailable", "too_short", "not_embeddable")
 # A non-embeddable video is parked as UNAVAILABLE: it can never play in the Catalog.
 PARK_CODE = {
     "unavailable": ParkedVideo.ErrorCode.UNAVAILABLE,
@@ -59,7 +59,8 @@ def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
     parked = set(ParkedVideo.objects.exclude(error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=MAX_LABEL_SKIPS)
                  .values_list("youtube_id", flat=True))
     fresh = [video_id for video_id in unique if video_id not in known and video_id not in parked]
-    skipped = Counter(duplicate=len(found_ids) - len(unique), already_in_catalog=len(unique) - len(fresh))
+    skipped = Counter(duplicate=len(found_ids) - len(unique), already_in_catalog=len(known.intersection(unique)))
+    skipped["parked"] = len(unique) - len(fresh) - skipped["already_in_catalog"]
     return len(found_ids), fresh, skipped
 
 
@@ -123,14 +124,16 @@ class Command(BaseCommand):
                 parked.save(update_fields=["attempts"])
 
     @staticmethod
-    def label_and_build(passed: list[str], found: dict, posts: dict[str, tuple[int, str]]) -> list[Video]:
-        """Videos for the ids Claude labelled with an existing Category; others wait for the next run."""
+    def label_and_build(passed: list[str], found: dict, posts: dict[str, tuple[int, str]]) -> tuple[list[Video], bool]:
+        """(Videos for the ids Claude labelled, whether a label batch failed); others wait for the next run."""
         categories = {category.name: category for category in Category.objects.all()}
         items = [labelling.LabelInput(video_id, posts[video_id][1], found[video_id].title) for video_id in passed]
-        labels = labelling.label_all(items, list(categories))
-        Command.count_skips([video_id for video_id in passed if video_id not in labels])
-        return [build_video(video_id, found[video_id], categories[labels[video_id]], posts[video_id][0])
-                for video_id in passed if video_id in labels]
+        labels, failed = labelling.label_all(items, list(categories))
+        # A failed call is not an answer: only ids from answered batches can be skips.
+        Command.count_skips([video_id for video_id in passed if video_id not in labels and video_id not in failed])
+        videos = [build_video(video_id, found[video_id], categories[labels[video_id]], posts[video_id][0])
+                  for video_id in passed if video_id in labels]
+        return videos, bool(failed)
 
     def import_batches(self, ids: list[str], skipped: Counter, posts: dict[str, tuple[int, str]]) -> tuple[int, list[int]]:
         step = youtube.MAX_IDS_PER_CALL
@@ -139,13 +142,16 @@ class Command(BaseCommand):
             batch = ids[offset:offset + step]
             try:
                 found = youtube.fetch_details(batch)
-                keep = self.label_and_build(self.check_batch(batch, found, skipped), found, posts)
+                keep, label_failed = self.label_and_build(self.check_batch(batch, found, skipped), found, posts)
             except claude_cli.UsageLimitError as exc:
                 raise CommandError(f"Claude usage limit reached; stopping the run: {exc}") from exc
             except (youtube.YouTubeError, claude_cli.CliError) as exc:
                 log.error("import batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)
                 failed.append(number)
                 continue
+            if label_failed:
+                log.error("import batch %d had failed label calls; those videos retry next run", number)
+                failed.append(number)
             before = Video.objects.count()
             Video.objects.bulk_create(keep, ignore_conflicts=True)
             imported += Video.objects.count() - before
