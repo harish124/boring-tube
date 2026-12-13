@@ -11,6 +11,8 @@ from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
 log = logging.getLogger("catalog.import_hn")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
+# Three skips: one can be a fluke of the model, three means this title will not get a label.
+MAX_LABEL_SKIPS = 3
 SKIP_REASONS = ("duplicate", "already_in_catalog", "unavailable", "too_short", "not_embeddable")
 # A non-embeddable video is parked as UNAVAILABLE: it can never play in the Catalog.
 PARK_CODE = {
@@ -54,7 +56,8 @@ def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
     found_ids = [video_id for video_id in map(youtube.extract_video_id, urls) if video_id]
     unique = list(dict.fromkeys(found_ids))
     known = set(Video.objects.values_list("youtube_id", flat=True))
-    parked = set(ParkedVideo.objects.values_list("youtube_id", flat=True))
+    parked = set(ParkedVideo.objects.exclude(error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=MAX_LABEL_SKIPS)
+                 .values_list("youtube_id", flat=True))
     fresh = [video_id for video_id in unique if video_id not in known and video_id not in parked]
     skipped = Counter(duplicate=len(found_ids) - len(unique), already_in_catalog=len(unique) - len(fresh))
     return len(found_ids), fresh, skipped
@@ -110,11 +113,22 @@ class Command(BaseCommand):
         return passed
 
     @staticmethod
+    def count_skips(video_ids: list[str]) -> None:
+        """Each unlabelled id gains one attempt; at MAX_LABEL_SKIPS it stays parked and is no longer sent."""
+        for video_id in video_ids:
+            parked, created = ParkedVideo.objects.get_or_create(
+                youtube_id=video_id, defaults={"error_code": ParkedVideo.ErrorCode.LABEL_SKIPPED})
+            if not created:
+                parked.attempts += 1
+                parked.save(update_fields=["attempts"])
+
+    @staticmethod
     def label_and_build(passed: list[str], found: dict, posts: dict[str, tuple[int, str]]) -> list[Video]:
         """Videos for the ids Claude labelled with an existing Category; others wait for the next run."""
         categories = {category.name: category for category in Category.objects.all()}
         items = [labelling.LabelInput(video_id, posts[video_id][1], found[video_id].title) for video_id in passed]
         labels = labelling.label_all(items, list(categories))
+        Command.count_skips([video_id for video_id in passed if video_id not in labels])
         return [build_video(video_id, found[video_id], categories[labels[video_id]], posts[video_id][0])
                 for video_id in passed if video_id in labels]
 

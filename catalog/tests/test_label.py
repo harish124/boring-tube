@@ -8,7 +8,7 @@ from unittest import mock
 from django.core.management import CommandError, call_command
 from django.test import TestCase
 
-from catalog.models import MISCELLANEOUS, Category, Video
+from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
 from catalog.tests.fake_claude import FakeClaude
 from catalog.tests.test_import_hn import FakeAlgolia, story, vid, watch
 from catalog.tests.test_youtube import FakeYouTube, item
@@ -110,3 +110,47 @@ class LabelTests(TestCase):
         claude = FakeClaude()
         self.run_import([story(watch("shortshorts"))], [item("shortshorts", contentDetails={"duration": "PT59S"})], claude)
         self.assertEqual(claude.calls, [])
+
+    def run_dropping(self, drop=("aaaaaaaaaaa",)):
+        claude = FakeClaude(drop=drop)
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], claude)
+        return claude
+
+    def test_a_skip_creates_a_parked_row_with_one_attempt(self):
+        self.run_dropping()
+        parked = ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa")
+        self.assertEqual((parked.error_code, parked.attempts), (ParkedVideo.ErrorCode.LABEL_SKIPPED, 1))
+
+    def test_a_video_skipped_below_the_limit_is_sent_again_next_run(self):
+        self.run_dropping()
+        claude = self.run_dropping()
+        self.assertEqual(len(claude.calls), 1)
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 2)
+
+    def test_a_video_labelled_on_a_retry_is_stored(self):
+        self.run_dropping()
+        self.run_dropping(drop=())
+        self.assertEqual(self.category_of("aaaaaaaaaaa"), MISCELLANEOUS)
+
+    def test_third_skip_keeps_it_parked_and_it_is_never_sent_again(self):
+        for _ in range(3):
+            self.run_dropping()
+        claude = self.run_dropping()
+        self.assertEqual(claude.calls, [])
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 3)
+
+    def test_unknown_category_counts_as_a_skip(self):
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude({"aaaaaaaaaaa": "Cooking"}))
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 1)
+
+    def test_youtube_rejection_is_parked_at_once_and_not_retried(self):
+        rejected = [item("shortshorts", contentDetails={"duration": "PT59S"})]
+        self.run_import([story(watch("shortshorts"))], rejected, FakeClaude())
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="shortshorts").error_code, ParkedVideo.ErrorCode.TOO_SHORT)
+        claude = FakeClaude()
+        self.run_import([story(watch("shortshorts"))], rejected, claude)
+        self.assertEqual(claude.calls, [])
+
+    def test_stored_videos_are_not_parked(self):
+        self.run_dropping(drop=())
+        self.assertFalse(ParkedVideo.objects.exists())
