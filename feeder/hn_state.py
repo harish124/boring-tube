@@ -40,7 +40,7 @@ def skip_counts_path() -> Path:
     return state_path().with_name("label_skips.json")
 
 
-def is_valid_skip_counts(value) -> bool:
+def is_skip_count_mapping_valid(value) -> bool:
     """A dict of str ids to int counts (bool is not a count)."""
     return isinstance(value, dict) and all(
         isinstance(key, str) and isinstance(count, int) and not isinstance(count, bool)
@@ -56,7 +56,7 @@ def read_skip_counts() -> dict[str, int]:
     except ValueError as exc:  # empty or corrupt counts as no skips yet
         log.error("label-skips file is not json, starting from none: %s", exc)
         return {}
-    if not is_valid_skip_counts(counts):
+    if not is_skip_count_mapping_valid(counts):
         log.error("label-skips file is not a dict of id to count, starting from none")
         return {}
     return counts
