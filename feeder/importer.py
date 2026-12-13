@@ -1,5 +1,6 @@
 """Import Hacker News stories that link to YouTube: check, label and upload them to the App in batches."""
 import logging
+from enum import Enum
 
 from feeder import claude_cli, hn_state, labelling, youtube
 from feeder.app_client import AppClient
@@ -11,23 +12,28 @@ log = logging.getLogger("feeder.importer")
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
 # Three skips: one can be a fluke of the model, three means this title will not get a label.
 MAX_LABEL_SKIPS = 3
-# A non-embeddable video is parked as UNAVAILABLE: it can never play in the Catalog.
-PARK_CODE = {"unavailable": "UNAVAILABLE", "not_embeddable": "UNAVAILABLE", "too_short": "TOO_SHORT"}
-LABEL_SKIPPED = "LABEL_SKIPPED"
+
+
+class ErrorCode(str, Enum):
+    """Mirrors the App's ParkedVideo.ErrorCode: the Feeder has no Django, so it cannot import it."""
+    TOO_SHORT = "TOO_SHORT"
+    UNAVAILABLE = "UNAVAILABLE"
+    LABEL_SKIPPED = "LABEL_SKIPPED"
 
 
 class ImportBatchFailed(Exception):
     """YouTube or the Claude CLI failed for one batch; its ids retry next run."""
 
 
-def skip_reason(details: youtube.VideoDetails | None) -> str | None:
+def skip_reason(details: youtube.VideoDetails | None) -> ErrorCode | None:
     """Why a checked video must not be imported, or None if it qualifies."""
     if details is None:
-        return "unavailable"
+        return ErrorCode.UNAVAILABLE
     if details.duration_seconds < MIN_DURATION_SECONDS:
-        return "too_short"
+        return ErrorCode.TOO_SHORT
     if not details.embeddable:
-        return "not_embeddable"
+        log.debug("video %s cannot be embedded, parking as unavailable", details.title)
+        return ErrorCode.UNAVAILABLE
     log.debug("video qualifies: %s", details.title)
     return None
 
@@ -60,7 +66,7 @@ def check_batch(batch: list[str], found: dict) -> tuple[list[str], list[dict]]:
     for video_id in batch:
         reason = skip_reason(found.get(video_id))
         if reason:
-            parked.append({"youtube_id": video_id, "error_code": PARK_CODE[reason], "attempts": 1})
+            parked.append({"youtube_id": video_id, "error_code": reason, "attempts": 1})
         else:
             passed.append(video_id)
     return passed, parked
@@ -72,7 +78,7 @@ def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
     for video_id in video_ids:
         counts[video_id] = counts.get(video_id, NO_COUNT) + 1
         if counts[video_id] >= MAX_LABEL_SKIPS:
-            parked.append({"youtube_id": video_id, "error_code": LABEL_SKIPPED, "attempts": counts[video_id]})
+            parked.append({"youtube_id": video_id, "error_code": ErrorCode.LABEL_SKIPPED, "attempts": counts[video_id]})
     return parked
 
 
