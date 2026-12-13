@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -51,7 +52,13 @@ def run_job(app_url: str | None, fake_app: FakeApp) -> tuple[int, str, str]:
     if app_url:
         environ[run.APP_URL_ENV] = app_url
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch("import_job.app_client.urlopen", fake_app), redirect_stdout(out), redirect_stderr(err):
+    def no_stories(url, *args, **kwargs):
+        return FakeResponse({"hits": [], "nbHits": 0, "nbPages": 0})
+
+    with tempfile.TemporaryDirectory() as state_dir, \
+            mock.patch.dict(os.environ, {"HN_IMPORT_STATE_FILE": os.path.join(state_dir, "hn_last_run")}), \
+            mock.patch("import_job.hacker_news.urlopen", no_stories), \
+            mock.patch("import_job.app_client.urlopen", fake_app), redirect_stdout(out), redirect_stderr(err):
         code = run.main(environ)
     return code, out.getvalue(), err.getvalue()
 
