@@ -44,7 +44,9 @@ MAX_LABEL_SKIPS = 3
 
 @require_import_token
 def known_ids(request):
-    """Ids of Videos in the Catalog plus parked ids, sorted, one page after the `after` cursor."""
+    """Ids of Videos in the Catalog plus parked ids, sorted, one page after the `after` cursor.
+
+    With `videos_only` set, parked ids are left out: the Feeder's refresh walks stored Videos only."""
     after = request.GET.get("after", "")
     # A LABEL_SKIPPED row below the attempt limit is not final: the job may still retry that id.
     final_parked = ParkedVideo.objects.exclude(
@@ -53,7 +55,8 @@ def known_ids(request):
         queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
         for queryset in (Video.objects, final_parked)
     )
-    page = list(known.union(parked).order_by("youtube_id")[: KNOWN_IDS_PAGE_SIZE + 1])
+    ids = known if request.GET.get("videos_only") else known.union(parked)
+    page = list(ids.order_by("youtube_id")[: KNOWN_IDS_PAGE_SIZE + 1])
     has_more = len(page) > KNOWN_IDS_PAGE_SIZE
     page = page[:KNOWN_IDS_PAGE_SIZE]
     return JsonResponse({"ids": page, "next": page[-1] if has_more else None})

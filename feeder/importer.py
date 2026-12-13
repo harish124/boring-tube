@@ -53,7 +53,7 @@ def fresh_ids(posts: dict[str, tuple[int, str]], known_ids: set[str]) -> list[st
     return [video_id for video_id in posts if video_id not in known_ids]
 
 
-def build_video_row(video_id: str, details: youtube.VideoDetails, category: str, points: int) -> dict:
+def build_video_row(video_id: str, details: youtube.VideoDetails, category: str, points: int | None) -> dict:
     return {"youtube_id": video_id, "category": category, "title": details.title,
             "description": details.description, "duration_seconds": details.duration_seconds,
             "views": details.views, "likes": details.likes, "uploaded_at": details.uploaded_at.isoformat(),

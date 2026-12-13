@@ -1,4 +1,4 @@
-"""The Feeder's run entry: fetch, check, label and upload new videos. Exit code 0 means success."""
+"""The Feeder's run entry: import new videos from Hacker News, add one by link (--add), or refresh every stored video (--refresh). Exit code 0 means success."""
 import argparse
 import logging
 import os
@@ -6,7 +6,7 @@ import sys
 import time
 from collections.abc import Mapping, Sequence
 
-from feeder import claude_cli, hacker_news, hn_state, importer, youtube
+from feeder import claude_cli, hacker_news, hn_state, importer, videos, youtube
 from feeder.app_client import AppClient, AppError
 
 log = logging.getLogger(__name__)
@@ -23,7 +23,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
     mode.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
-    return parser.parse_args(argv)
+    mode.add_argument("--refresh", action="store_true", help="Re-fetch every stored video from YouTube and upload the changes.")
+    mode.add_argument("--add", metavar="LINK", help="Add one video from a YouTube link; needs --category.")
+    parser.add_argument("--category", help="Category name for --add.")
+    args = parser.parse_args(argv)
+    if args.add and not args.category:
+        parser.error("--add needs --category")
+    return args
 
 
 def fetch_stories(args: argparse.Namespace) -> tuple[list[tuple[str, int, str]], list[str]]:
@@ -51,6 +57,15 @@ def run_import(client: AppClient, args: argparse.Namespace) -> None:
         hn_state.write_last_run(started)
 
 
+def run_command(client: AppClient, args: argparse.Namespace) -> None:
+    if args.add:
+        videos.add_video(client, args.add, args.category)
+    elif args.refresh:
+        videos.refresh_all(client)
+    else:
+        run_import(client, args)
+
+
 def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> int:
     args = parse_args(argv)
     try:
@@ -58,7 +73,7 @@ def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> i
         missing = [name for name in (APP_URL_ENV, TOKEN_ENV) if not environ.get(name)]
         if missing:
             raise AppError(f"set {' and '.join(missing)} before running the Feeder")
-        run_import(AppClient(environ[APP_URL_ENV], environ[TOKEN_ENV]), args)
+        run_command(AppClient(environ[APP_URL_ENV], environ[TOKEN_ENV]), args)
     except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError, hn_state.SkipCountsError) as exc:
         log.error("feeder stopped: %s", exc)
         print(f"Feeder stopped: {exc}", file=sys.stderr)
