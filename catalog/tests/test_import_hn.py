@@ -16,6 +16,7 @@ from django.test import TestCase
 
 from catalog import hacker_news, hn_state
 from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
+from catalog.tests.fake_claude import FakeClaude
 from catalog.tests.test_youtube import FakeYouTube, item
 
 MANY_VIDEOS = 120  # three videos.list batches: 50 + 50 + 20
@@ -61,6 +62,9 @@ class ImportHnTests(TestCase):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key", "HN_IMPORT_STATE_FILE": self.state_file})
         env.start()
         self.addCleanup(env.stop)
+        claude = mock.patch("catalog.claude_cli.subprocess.run", FakeClaude())
+        claude.start()
+        self.addCleanup(claude.stop)
 
     def run_import(self, stories, items, youtube_edge=None, *flags):
         algolia = FakeAlgolia(stories if isinstance(stories[0], list) else [stories])
@@ -379,6 +383,9 @@ class FullHistoryTests(TestCase):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
         env.start()
         self.addCleanup(env.stop)
+        claude = mock.patch("catalog.claude_cli.subprocess.run", FakeClaude())
+        claude.start()
+        self.addCleanup(claude.stop)
 
     def run_full(self, stories, items):
         with mock.patch("catalog.hacker_news.urlopen", FakeSlicedAlgolia(stories)), \
@@ -459,5 +466,5 @@ class FetchKeepsOnlyYouTubeTests(TestCase):
         algolia = FakeAlgolia([[story(url) for url in kept + dropped]])
         with mock.patch("catalog.hacker_news.urlopen", algolia):
             stories, failed = hacker_news.fetch_stories()
-        self.assertEqual([url for url, _ in stories], kept)
+        self.assertEqual([url for url, _, _ in stories], kept)
         self.assertEqual(failed, [])
