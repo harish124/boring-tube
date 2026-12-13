@@ -89,6 +89,7 @@ class Command(BaseCommand):
         try:
             stories, failed_pages = self.fetch(options)
         except hacker_news.HackerNewsError as exc:
+            log.error("hacker news fetch failed: %s", exc)
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids([story[0] for story in stories])
         posts = select_top_posts(stories)
@@ -145,6 +146,7 @@ class Command(BaseCommand):
                 found = youtube.fetch_details(batch)
                 keep, label_failed = self.label_and_build(self.check_batch(batch, found, skipped), found, posts)
             except claude_cli.UsageLimitError as exc:
+                log.error("claude usage limit reached at batch %d: %s", number, exc)
                 raise CommandError(f"Claude usage limit reached; stopping the run: {exc}") from exc
             except (youtube.YouTubeError, claude_cli.CliError) as exc:
                 log.error("import batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)

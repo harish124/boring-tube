@@ -59,14 +59,15 @@ def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str
     for wait in (*RETRY_WAITS_SECONDS, None):
         try:
             return label_batch(batch, categories)
-        except claude_cli.UsageLimitError:
+        except claude_cli.UsageLimitError as exc:
+            log.error("claude usage limit reached: %s", exc)
             raise
         except claude_cli.CliError as exc:
+            log.warning("label call failed (next wait %s): %s", wait, exc)
             if wait is None:
                 log.error("label batch failed after %d retries (first id %s): %s",
                           len(RETRY_WAITS_SECONDS), batch[0].youtube_id, exc)
                 raise
-            log.warning("label call failed, retrying in %ds: %s", wait, exc)
             sleep(wait)
     raise AssertionError("unreachable")
 
@@ -79,8 +80,10 @@ def label_all(items: list[LabelInput], categories: list[str]) -> tuple[dict[str,
         batch = items[offset:offset + LABEL_BATCH_SIZE]
         try:
             labels |= label_with_retry(batch, categories)
-        except claude_cli.UsageLimitError:
+        except claude_cli.UsageLimitError as exc:
+            log.error("claude usage limit reached: %s", exc)
             raise
-        except claude_cli.CliError:
+        except claude_cli.CliError as exc:
+            log.error("label batch given up (first id %s): %s", batch[0].youtube_id, exc)
             failed |= {one.youtube_id for one in batch}
     return labels, failed
