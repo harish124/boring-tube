@@ -1,3 +1,4 @@
+import logging
 from urllib.parse import urlencode
 
 from django.shortcuts import get_object_or_404, render
@@ -8,6 +9,8 @@ from catalog.listing import DEFAULT_PAGE_SIZE, PAGE_SIZES, SORT_FIELDS, listing_
 from catalog.models import Category, Video
 from catalog.pager import WINDOW, go_page, window
 from catalog.youtube import SECONDS_PER_HOUR, SECONDS_PER_MINUTE
+
+log = logging.getLogger(__name__)
 
 COLUMNS = (("title", "Title"), ("duration", "Duration"), ("views", "Views"),
            ("likes", "Likes"), ("uploaded", "Uploaded"))
@@ -26,7 +29,8 @@ def categories(request):
 def _int(value, default):
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
+        log.warning("bad query parameter %r, using default: %s", value, exc)
         return default
 
 

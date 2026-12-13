@@ -45,3 +45,19 @@ class Video(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ParkedVideo(models.Model):
+    """A YouTube id the importer set aside; later runs skip it. Deleting the row lets it be retried."""
+
+    class ErrorCode(models.TextChoices):
+        TOO_SHORT = "TOO_SHORT"
+        UNAVAILABLE = "UNAVAILABLE"
+        LABEL_SKIPPED = "LABEL_SKIPPED"
+
+    youtube_id = models.CharField(max_length=20, unique=True)
+    error_code = models.CharField(max_length=20, choices=ErrorCode)
+    attempts = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return f"{self.youtube_id} ({self.error_code})"

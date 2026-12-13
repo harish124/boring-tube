@@ -17,8 +17,12 @@ A named group of **Videos** in the **Catalog**; opening one shows its **Listing*
 _Avoid_: Topic, channel, recommendation
 
 **Miscellaneous**:
-The built-in **Category** that holds every newly imported **Video** until the owner files it under a topic **Category**.
+The built-in **Category** that holds a newly imported **Video** when **Labelling** finds no topic **Category** that fits; the owner can refile it later.
 _Avoid_: Unsorted, inbox, pending, uncategorized
+
+**Labelling**:
+Choosing exactly one **Category** for a newly imported **Video**, from its Hacker News title and YouTube title. Never creates a **Category**.
+_Avoid_: Tagging, classifying, auto-categorising
 
 **Search**:
 A viewer's query matched against **Video** titles in the **Catalog**; results appear as a **Listing**.

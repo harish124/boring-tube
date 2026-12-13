@@ -15,7 +15,8 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from catalog import hacker_news, hn_state
-from catalog.models import MISCELLANEOUS, Category, Video
+from catalog.models import MISCELLANEOUS, Category, ParkedVideo, Video
+from catalog.tests.fake_claude import FakeClaude
 from catalog.tests.test_youtube import FakeYouTube, item
 
 MANY_VIDEOS = 120  # three videos.list batches: 50 + 50 + 20
@@ -61,6 +62,9 @@ class ImportHnTests(TestCase):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key", "HN_IMPORT_STATE_FILE": self.state_file})
         env.start()
         self.addCleanup(env.stop)
+        claude = mock.patch("catalog.claude_cli.subprocess.run", FakeClaude())
+        claude.start()
+        self.addCleanup(claude.stop)
 
     def run_import(self, stories, items, youtube_edge=None, *flags):
         algolia = FakeAlgolia(stories if isinstance(stories[0], list) else [stories])
@@ -127,9 +131,40 @@ class ImportHnTests(TestCase):
         self.assertEqual(self.misc_ids(), {"goodgoodgoo"})
         self.assertEqual(
             summary,
-            "Found 5, imported 1. Skipped: duplicate 0, already_in_catalog 0, unavailable 2, too_short 1, "
+            "Found 5, imported 1. Skipped: duplicate 0, already_in_catalog 0, parked 0, unavailable 2, too_short 1, "
             "not_embeddable 1.\n",
         )
+
+    def parked_codes(self):
+        return dict(ParkedVideo.objects.values_list("youtube_id", "error_code"))
+
+    def test_youtube_rejections_are_parked_with_their_error_code(self):
+        stories = [story(watch(i)) for i in ("gonegonegon", "shortshorts", "noembednoem")]
+        self.run_import(stories, [
+            item("shortshorts", contentDetails={"duration": "PT59S"}),
+            item("noembednoem", status={"privacyStatus": "public", "embeddable": False}),
+        ])
+        self.assertEqual(self.parked_codes(), {
+            "gonegonegon": ParkedVideo.ErrorCode.UNAVAILABLE,
+            "shortshorts": ParkedVideo.ErrorCode.TOO_SHORT,
+            "noembednoem": ParkedVideo.ErrorCode.UNAVAILABLE,
+        })
+
+    def test_parked_id_is_not_looked_up_on_youtube_again(self):
+        stories = [story(watch("shortshorts"))]
+        short = [item("shortshorts", contentDetails={"duration": "PT59S"})]
+        self.run_import(stories, short)
+        _, edge = self.run_import(stories, short)
+        self.assertEqual(edge.urls, [])
+
+    def test_deleting_the_parked_row_lets_the_next_run_retry_the_video(self):
+        stories = [story(watch("goodgoodgoo"))]
+        ParkedVideo.objects.create(youtube_id="goodgoodgoo", error_code=ParkedVideo.ErrorCode.UNAVAILABLE)
+        self.run_import(stories, [item("goodgoodgoo")])
+        self.assertEqual(self.misc_ids(), set())
+        ParkedVideo.objects.all().delete()
+        self.run_import(stories, [item("goodgoodgoo")])
+        self.assertEqual(self.misc_ids(), {"goodgoodgoo"})
 
     def test_summary_counts_duplicates_and_catalog_hits(self):
         Video.objects.create(
@@ -348,6 +383,9 @@ class FullHistoryTests(TestCase):
         env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "test-key"})
         env.start()
         self.addCleanup(env.stop)
+        claude = mock.patch("catalog.claude_cli.subprocess.run", FakeClaude())
+        claude.start()
+        self.addCleanup(claude.stop)
 
     def run_full(self, stories, items):
         with mock.patch("catalog.hacker_news.urlopen", FakeSlicedAlgolia(stories)), \
@@ -417,3 +455,16 @@ class FullHistoryTests(TestCase):
             found, failed = hacker_news.fetch_all_stories(OLDEST, OLDEST + 1)
         self.assertEqual((len(found), failed), (SLICE_CAP, []))
         self.assertIn(str(OLDEST), logs.output[0])
+
+
+class FetchKeepsOnlyYouTubeTests(TestCase):
+    def test_lookalike_hosts_dropped_and_real_youtube_hosts_kept(self):
+        kept = [watch(vid(1)), f"https://youtube.com/watch?v={vid(2)}",
+                f"https://m.youtube.com/watch?v={vid(3)}", f"https://youtu.be/{vid(4)}"]
+        dropped = [f"https://notyoutube.com/watch?v={vid(5)}", "https://example.com/youtu-be-story",
+                   f"https://youtu.be.evil.com/{vid(6)}"]
+        algolia = FakeAlgolia([[story(url) for url in kept + dropped]])
+        with mock.patch("catalog.hacker_news.urlopen", algolia):
+            stories, failed = hacker_news.fetch_stories()
+        self.assertEqual([url for url, _, _ in stories], kept)
+        self.assertEqual(failed, [])

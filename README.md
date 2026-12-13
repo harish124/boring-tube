@@ -41,6 +41,8 @@ Schedule it at least every 30 days (YouTube's limit on keeping stored data). Wee
 0 4 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py import_hn --incremental
 ```
 
+`import_hn` then labels each new Video with the local Claude CLI (50 titles per call, one call at a time; see ADR-0002). Env vars: `LABEL_CLI` (binary, default `claude`; e.g. `pclaude`), `LABEL_MODEL` (passed as `--model`; unset uses the CLI default). Videos from label calls that succeeded are stored; a batch whose call fails after the retries is left unstored, and the run exits non-zero without moving the `--incremental` checkpoint. A server needs `CLAUDE_CODE_OAUTH_TOKEN`.
+
 ## License
 
 [PolyForm Noncommercial 1.0.0](LICENSE): free to read, run and learn from; commercial use needs the owner's permission.
