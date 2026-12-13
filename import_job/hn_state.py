@@ -24,11 +24,15 @@ def read_last_run() -> int | None:
         return None
 
 
-def write_last_run(timestamp: int) -> None:
-    path = state_path()
+def write_atomically(path: Path, text: str) -> None:
+    """Write beside the file, then rename, so a crash never leaves a half-written state file."""
     tmp_file = path.with_name(path.name + ".tmp")
-    tmp_file.write_text(str(timestamp))
+    tmp_file.write_text(text)
     os.replace(tmp_file, path)
+
+
+def write_last_run(timestamp: int) -> None:
+    write_atomically(state_path(), str(timestamp))
 
 
 def skip_counts_path() -> Path:
@@ -36,16 +40,27 @@ def skip_counts_path() -> Path:
     return state_path().with_name("label_skips.json")
 
 
+def is_skip_counts(value) -> bool:
+    """A dict of str ids to int counts (bool is not a count)."""
+    return isinstance(value, dict) and all(
+        isinstance(key, str) and isinstance(count, int) and not isinstance(count, bool)
+        for key, count in value.items())
+
+
 def read_skip_counts() -> dict[str, int]:
     try:
-        return json.loads(skip_counts_path().read_text())
-    except (FileNotFoundError, ValueError) as exc:  # empty or corrupt counts as no skips yet
-        log.warning("no usable label-skips file, starting from none: %s", exc)
+        counts = json.loads(skip_counts_path().read_text())
+    except FileNotFoundError as exc:
+        log.warning("no label-skips file, starting from none: %s", exc)
         return {}
+    except ValueError as exc:  # empty or corrupt counts as no skips yet
+        log.error("label-skips file is not json, starting from none: %s", exc)
+        return {}
+    if not is_skip_counts(counts):
+        log.error("label-skips file is not a dict of id to count, starting from none")
+        return {}
+    return counts
 
 
 def write_skip_counts(counts: dict[str, int]) -> None:
-    path = skip_counts_path()
-    tmp_file = path.with_name(path.name + ".tmp")
-    tmp_file.write_text(json.dumps(counts))
-    os.replace(tmp_file, path)
+    write_atomically(skip_counts_path(), json.dumps(counts))

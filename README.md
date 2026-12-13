@@ -67,6 +67,8 @@ IMPORT_APP_URL=https://your-app IMPORT_TOKEN=... YOUTUBE_API_KEY=... python -m i
 
 Import token flow: in the App's admin open Import tokens and add one. The secret is shown once and works for one day. Set it as `IMPORT_TOKEN` and run the job.
 
+A one-day token can expire during a long `--full` run: create a new token and re-run; Videos already uploaded are ignored as duplicates. Expired tokens are not purged or revoked in v1.
+
 Tests: `python -m unittest discover -s import_job/tests -t .`
 
 ## License
