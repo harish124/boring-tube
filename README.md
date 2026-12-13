@@ -40,35 +40,7 @@ The `hidden` checkbox in admin is the owner's own hide; an upload or `--refresh`
 
 ## Feeder
 
-The Feeder (`feeder/`) runs on the owner's Mac, not on the hosted App. It reads Hacker News, checks videos on YouTube, labels them with the local Claude CLI (ADR-0002) and uploads the results to the App. The App no longer fetches or labels anything itself.
-
-```bash
-IMPORT_APP_URL=https://your-app IMPORT_TOKEN=... YOUTUBE_API_KEY=... python -m feeder --incremental
-```
-
-`--incremental` asks only for stories since the last successful run; `--full` pages through all history.
-
-Two more commands keep stored videos up to date, both through the App's upload endpoint:
-
-```bash
-python -m feeder --add "https://youtu.be/<id>" --category Music   # one video by link
-python -m feeder --refresh                                          # views, likes, details; marks dead videos unavailable
-```
-
-| Env var | Needed | Meaning |
-|---|---|---|
-| `IMPORT_APP_URL` | yes | Base URL of the App |
-| `IMPORT_TOKEN` | yes | Import token from the App's admin |
-| `YOUTUBE_API_KEY` | yes | Google Cloud API key for the Feeder |
-| `LABEL_CLI` | no | Claude binary, default `claude` |
-| `LABEL_MODEL` | no | Passed as `--model`; unset uses the CLI default |
-| `HN_IMPORT_STATE_FILE` | no | Where the last-run time is kept (default `hn_last_run`) |
-
-Import token flow: in the App's admin open Import tokens and add one. The secret is shown once and works for one day. Set it as `IMPORT_TOKEN` and run the job.
-
-A one-day token can expire during a long `--full` run: create a new token and re-run; Videos already uploaded are updated in place, not duplicated. Expired tokens are not purged or revoked in v1.
-
-Tests: `python -m unittest discover -s feeder/tests -t .`
+The Feeder (`feeder/`) runs on the owner's Mac, not on the hosted App. It reads Hacker News, checks videos on YouTube, labels them with the local Claude CLI (ADR-0002) and uploads the results to the App. Setup, commands and env vars: [feeder/README.md](feeder/README.md).
 
 ## License
 
