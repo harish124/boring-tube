@@ -47,7 +47,11 @@ def ask_json(prompt: str, schema: dict) -> dict:
         body = json.loads(done.stdout)
     except ValueError as exc:
         raise CliError("claude cli output is not json") from exc
-    if body.get("is_error") or not isinstance(body.get("structured_output"), dict):
-        result = str(body.get("result"))
+    if not isinstance(body, dict):
+        raise CliError("claude cli output is not a json object")
+    result = str(body.get("result"))
+    if body.get("is_error"):  # only error output is checked for a usage limit, never a successful answer's text
         raise cli_error(f"claude cli reported an error: {result[:ERROR_TEXT_CHARS]}", result)
+    if not isinstance(body.get("structured_output"), dict):
+        raise CliError(f"claude cli gave no structured answer: {result[:ERROR_TEXT_CHARS]}")
     return body["structured_output"]

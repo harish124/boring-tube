@@ -45,6 +45,17 @@ class RawAnswer(FakeClaude):
         return subprocess.CompletedProcess(command, 0, json.dumps(body), "")
 
 
+class RawBody(FakeClaude):
+    """Prints `stdout` as the CLI's whole output, whatever its shape."""
+
+    def __init__(self, stdout):
+        super().__init__()
+        self.stdout = stdout
+
+    def __call__(self, command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, self.stdout, "")
+
+
 class LabelTests(TestCase):
     def setUp(self):
         state_dir = tempfile.TemporaryDirectory()
@@ -245,3 +256,31 @@ class LabelTests(TestCase):
             call_command("import_hn", stdout=out)
         self.assertIn("already_in_catalog 0", out.getvalue())
         self.assertIn("parked 1", out.getvalue())
+
+    def test_labels_that_is_not_a_list_counts_as_no_valid_rows(self):
+        for rows in (None, 5, {"id": "aaaaaaaaaaa"}):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawAnswer(rows))
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 3)
+
+    def test_json_that_is_not_an_object_is_a_cli_error_not_a_crash(self):
+        for text in ("[]", "null", '"text"'):
+            with self.assertRaises(CommandError):
+                self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawBody(text))
+        self.assertEqual(Video.objects.count(), 0)
+
+    def test_skipped_id_that_youtube_now_rejects_is_parked_for_good(self):
+        ParkedVideo.objects.create(youtube_id="shortshorts", error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED)
+        rejected = [item("shortshorts", contentDetails={"duration": "PT59S"})]
+        self.run_import([story(watch("shortshorts"))], rejected, FakeClaude())
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="shortshorts").error_code, ParkedVideo.ErrorCode.TOO_SHORT)
+
+    def test_successful_answer_mentioning_usage_limit_is_not_a_usage_limit(self):
+        body = {"is_error": False, "result": "the usage limit reached text", "structured_output": {"labels": []}}
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawBody(json.dumps(body)))
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 1)
+
+    def test_answer_without_structured_output_mentioning_usage_limit_is_a_plain_error(self):
+        body = {"is_error": False, "result": "usage limit reached"}
+        with self.assertRaises(CommandError):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawBody(json.dumps(body)))
+        self.assertEqual(self.sleep.call_count, 3)  # retried, so not treated as a usage limit
