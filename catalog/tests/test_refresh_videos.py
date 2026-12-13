@@ -8,7 +8,7 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from catalog.models import Category, Video
-from catalog.tests.test_youtube import FakeYouTube, item
+from feeder.tests.test_youtube import FakeYouTube, item
 
 
 class RefreshVideosTests(TestCase):
@@ -25,7 +25,7 @@ class RefreshVideosTests(TestCase):
 
     def run_job(self, items):
         fake = FakeYouTube(items)
-        with mock.patch("catalog.youtube.urlopen", fake):
+        with mock.patch("feeder.youtube.urlopen", fake):
             call_command("refresh_videos")
         return fake
 
@@ -85,7 +85,7 @@ class RefreshVideosTests(TestCase):
                 raise URLError("down")
             return real(url, *a, **kw)
 
-        with mock.patch("catalog.youtube.urlopen", flaky), self.assertLogs("catalog.refresh", "ERROR") as logs:
+        with mock.patch("feeder.youtube.urlopen", flaky), self.assertLogs("catalog.refresh", "ERROR") as logs:
             with self.assertRaises(CommandError):
                 call_command("refresh_videos")
         self.assertEqual(len(calls), 2)

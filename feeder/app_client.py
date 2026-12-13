@@ -52,6 +52,7 @@ def validate_app_url(app_url: str) -> str:
 def expect_shape(path: str):
     """Turn a reply of the wrong shape (missing key, wrong type) into an AppError."""
     try:
+        log.debug("trying: yield")
         yield
     except (KeyError, TypeError) as exc:
         log.error("app reply for %s has an unexpected shape: %r", path, exc)
@@ -73,6 +74,7 @@ class AppClient:
         request = Request(self.base_url + path, headers=headers,
                           data=None if body is None else json.dumps(body).encode())
         try:
+            log.debug("trying: with urlopen(request, timeout=REQUEST_TIMEOUT_SECO")
             with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
                 return json.load(response)
         except HTTPError as exc:

@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from catalog.models import Category, Video
-from catalog.tests.test_youtube import FakeYouTube, item
+from feeder.tests.test_youtube import FakeYouTube, item
 
 ADD_URL = "/admin/catalog/video/add/"
 LINK = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
@@ -25,7 +25,7 @@ class AddVideoByLinkTests(TestCase):
 
     def add(self, items, link=LINK):
         fake = FakeYouTube(items)
-        with mock.patch("catalog.youtube.urlopen", fake):
+        with mock.patch("feeder.youtube.urlopen", fake):
             resp = self.client.post(ADD_URL, {"youtube_url": link, "category": self.cat.pk})
         return resp, fake
 
@@ -58,7 +58,7 @@ class AddVideoByLinkTests(TestCase):
         self.assertFalse(Video.objects.exists())
 
     def test_youtube_failure_shows_a_form_error_not_a_500(self):
-        with mock.patch("catalog.youtube.urlopen", mock.Mock(side_effect=URLError("down"))):
+        with mock.patch("feeder.youtube.urlopen", mock.Mock(side_effect=URLError("down"))):
             resp = self.client.post(ADD_URL, {"youtube_url": LINK, "category": self.cat.pk})
         self.assertContains(resp, "Could not reach YouTube")
         self.assertFalse(Video.objects.exists())

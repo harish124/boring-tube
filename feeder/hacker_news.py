@@ -8,6 +8,8 @@ from urllib.request import urlopen
 
 from feeder import youtube
 
+# A missing count in an Algolia answer means none.
+NO_COUNT = 0
 log = logging.getLogger("feeder.hacker_news")
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 # Stories below this score are mostly noise; 50 keeps only links the community valued.
@@ -38,8 +40,9 @@ def _request_page(page: int, window: str = "") -> dict:
         "page": page,
     })
     try:
-        with urlopen(f"{HN_SEARCH_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
-            return json.load(resp)
+        log.debug("trying: with urlopen(f'{HN_SEARCH_URL}?{query}', timeout=R")
+        with urlopen(f"{HN_SEARCH_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as response:
+            return json.load(response)
     except (URLError, OSError, ValueError) as exc:
         log.debug("hacker news request failed (the caller logs the slice): %r", exc)
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
@@ -50,6 +53,7 @@ def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, i
     stories, failed, page, pages, body = [], [], 0, 1, probe
     while page < pages:
         try:
+            log.debug("trying: body = body or _request_page(page, window)")
             body = body or _request_page(page, window)
         except HackerNewsError as exc:
             log.error("hacker news slice %s page %d failed, continuing with the rest: %s", label, page, exc)
@@ -57,7 +61,7 @@ def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, i
         else:
             stories.extend((hit["url"], hit["points"], hit.get("title") or "") for hit in body.get("hits", [])
                            if hit.get("url") and youtube.extract_video_id(hit["url"]))
-            pages = body.get("nbPages", 0)
+            pages = body.get("nbPages", NO_COUNT)
         page, body = page + 1, None
     return stories, failed
 
@@ -72,11 +76,12 @@ def fetch_all_stories(start: int = HN_EPOCH_SECONDS, end: int | None = None) -> 
     end = end if end is not None else int(time.time()) + 1
     label, window = f"{start}-{end}", f",created_at_i>={start},created_at_i<{end}"
     try:
+        log.debug("trying: probe = _request_page(0, window)")
         probe = _request_page(0, window)
     except HackerNewsError as exc:
         log.error("hacker news slice %s page 0 failed, continuing with the rest: %s", label, exc)
         return [], [f"{label} page 0"]
-    if probe.get("nbHits", 0) > RESULT_CAP:
+    if probe.get("nbHits", NO_COUNT) > RESULT_CAP:
         if end - start > 1:
             middle = start + (end - start) // HALVES
             low, low_failed = fetch_all_stories(start, middle)

@@ -42,6 +42,7 @@ def ask_json(prompt: str, schema: dict) -> dict:
     if model:
         command += ["--model", model]
     try:
+        log.debug("trying: done = subprocess.run(command, input=prompt, captu")
         done = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
         if done.returncode != 0:
             raise cli_error(f"claude cli exited {done.returncode}: {done.stderr[:ERROR_TEXT_CHARS]}",

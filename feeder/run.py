@@ -54,6 +54,7 @@ def run_import(client: AppClient, args: argparse.Namespace) -> None:
 def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> int:
     args = parse_args(argv)
     try:
+        log.debug("trying: missing = [name for name in (APP_URL_ENV, TOKEN_EN")
         missing = [name for name in (APP_URL_ENV, TOKEN_ENV) if not environ.get(name)]
         if missing:
             raise AppError(f"set {' and '.join(missing)} before running the Feeder")

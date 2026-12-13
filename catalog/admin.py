@@ -1,10 +1,9 @@
 import logging
 
 from django import forms
-from django.core.exceptions import ImproperlyConfigured
 from django.contrib import admin, messages
 
-from . import youtube
+from feeder import youtube
 from .models import MISCELLANEOUS, Category, ImportToken, ParkedVideo, Video
 
 log = logging.getLogger(__name__)
@@ -47,8 +46,9 @@ class AddVideoForm(forms.ModelForm):
         if Video.objects.filter(youtube_id=vid).exists():
             raise forms.ValidationError("That video is already in the Catalog.")
         try:
+            log.debug("trying: details = youtube.fetch_details([vid]).get(vid)")
             details = youtube.fetch_details([vid]).get(vid)
-        except ImproperlyConfigured as exc:
+        except youtube.YouTubeNotConfigured as exc:
             log.error("youtube not configured: %s", exc)
             raise forms.ValidationError(f"YouTube is not configured: {exc}")
         except youtube.YouTubeError as exc:
