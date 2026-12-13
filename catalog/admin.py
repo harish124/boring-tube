@@ -1,12 +1,6 @@
-import logging
-
-from django import forms
 from django.contrib import admin, messages
 
-from feeder import youtube
 from .models import MISCELLANEOUS, Category, ImportToken, ParkedVideo, Video
-
-log = logging.getLogger(__name__)
 
 
 @admin.register(ParkedVideo)
@@ -27,45 +21,6 @@ class CategoryAdmin(admin.ModelAdmin):
         return obj is None or obj.name != MISCELLANEOUS
 
 
-class AddVideoForm(forms.ModelForm):
-    """Owner pastes a link and picks a Category; the rest comes from YouTube."""
-
-    youtube_url = forms.CharField(label="YouTube link")
-
-    class Meta:
-        model = Video
-        fields = ["category"]
-
-    def clean(self):
-        cleaned = super().clean()
-        if "youtube_url" not in cleaned:
-            return cleaned
-        vid = youtube.extract_video_id(cleaned["youtube_url"])
-        if vid is None:
-            raise forms.ValidationError("That is not a valid YouTube video link.")
-        if Video.objects.filter(youtube_id=vid).exists():
-            raise forms.ValidationError("That video is already in the Catalog.")
-        try:
-            log.debug("trying: details = youtube.fetch_details([vid]).get(vid)")
-            details = youtube.fetch_details([vid]).get(vid)
-        except youtube.YouTubeNotConfigured as exc:
-            log.error("youtube not configured: %s", exc)
-            raise forms.ValidationError(f"YouTube is not configured: {exc}")
-        except youtube.YouTubeError as exc:
-            log.error("youtube lookup failed for %s: %s", vid, exc)
-            raise forms.ValidationError("Could not reach YouTube. Try again in a moment.")
-        if details is None:
-            raise forms.ValidationError("That is not a public YouTube video.")
-        if not details.embeddable:
-            raise forms.ValidationError("That video cannot be embedded, so it cannot be added.")
-        inst = self.instance
-        inst.youtube_id = vid
-        inst.title, inst.description = details.title, details.description
-        inst.duration_seconds, inst.views = details.duration_seconds, details.views
-        inst.likes, inst.uploaded_at = details.likes, details.uploaded_at
-        return cleaned
-
-
 @admin.register(Video)
 class VideoAdmin(admin.ModelAdmin):
     list_display = ("title", "category", "hidden", "unavailable", "uploaded_at")
@@ -73,10 +28,9 @@ class VideoAdmin(admin.ModelAdmin):
     readonly_fields = ("unavailable",)
     search_fields = ("title", "youtube_id")
 
-    def get_form(self, request, obj=None, **kwargs):
-        if obj is None:
-            return AddVideoForm
-        return super().get_form(request, obj, **kwargs)
+    def has_add_permission(self, request):
+        # Videos arrive through the Feeder (`--add LINK`), which owns every YouTube call.
+        return False
 
 
 @admin.register(ImportToken)

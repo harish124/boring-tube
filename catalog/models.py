@@ -41,7 +41,7 @@ class Video(models.Model):
     hn_points = models.PositiveIntegerField(null=True, blank=True)
     # Owner's manual hide; only the owner changes it.
     hidden = models.BooleanField(default=False)
-    # Set by refresh_videos when YouTube no longer serves the video (deleted, private, not embeddable).
+    # Set by the Feeder's --refresh when YouTube no longer serves the video (deleted, private, not embeddable).
     unavailable = models.BooleanField(default=False)
 
     @classmethod
