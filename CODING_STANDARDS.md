@@ -21,7 +21,7 @@ The checker is in the repo. Each developer runs it from a local, untracked pre-p
 
 - no magic numbers outside a named constant (0, 1 and -1 are fine, but not 0 as a fallback: `.get(key, 0)` and `x or 0` need a named constant)
 - no function over 30 lines
-- no comment block over 2 lines and no docstring over 3 lines: the code is the source of truth
+- no comment block over 2 lines and no docstring over 2 lines: the code is the source of truth
 - no one-letter names, and no vague ones (`temp`, `data`, `res`, `resp`, `qs`, `cand` ...)
 - no name ending in `_re`: call a pattern `ISO_DURATION_PATTERN`, by what it matches
 - the first statement of every `except` clause logs the error

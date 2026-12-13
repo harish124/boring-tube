@@ -44,9 +44,7 @@ MAX_LABEL_SKIPS = 3
 
 @require_import_token
 def known_ids(request):
-    """Ids of Videos in the Catalog plus parked ids, sorted, one page after the `after` cursor.
-
-    With `videos_only` set, parked ids are left out: the Feeder's refresh walks stored Videos only."""
+    """One sorted page, after the `after` cursor, of Video and parked ids; `videos_only=1` drops the parked."""
     after = request.GET.get("after", "")
     # A LABEL_SKIPPED row below the attempt limit is not final: the job may still retry that id.
     final_parked = ParkedVideo.objects.exclude(
