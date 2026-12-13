@@ -108,7 +108,8 @@ class Command(BaseCommand):
             reason = skip_reason(found.get(video_id))
             if reason:
                 skipped[reason] += 1
-                ParkedVideo.objects.get_or_create(youtube_id=video_id, defaults={"error_code": PARK_CODE[reason]})
+                # update_or_create: a stale LABEL_SKIPPED row becomes the permanent rejection reason.
+                ParkedVideo.objects.update_or_create(youtube_id=video_id, defaults={"error_code": PARK_CODE[reason]})
             else:
                 passed.append(video_id)
         return passed

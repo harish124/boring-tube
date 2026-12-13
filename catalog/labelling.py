@@ -47,7 +47,8 @@ def label_batch(batch: list[LabelInput], categories: list[str]) -> dict[str, str
     answer = claude_cli.ask_json(build_prompt(batch), build_schema(categories))
     asked = {one.youtube_id for one in batch}
     labels: dict[str, str] = {}
-    for row in answer.get("labels", []):
+    rows = answer.get("labels")
+    for row in rows if isinstance(rows, list) else []:
         if valid_row(row, asked, categories) and row["id"] not in labels:
             labels[row["id"]] = row["category"]
     return labels
