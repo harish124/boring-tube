@@ -1,6 +1,11 @@
+import hashlib
+import secrets
+from datetime import timedelta
+
 from django.db import models
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 # Built-in Category created by migration 0003; it holds newly imported Videos and is never deleted.
 MISCELLANEOUS = "Miscellaneous"
@@ -61,3 +66,30 @@ class ParkedVideo(models.Model):
 
     def __str__(self):
         return f"{self.youtube_id} ({self.error_code})"
+
+
+# An Import token works for one day, so a leaked token stops working soon (spec #29).
+IMPORT_TOKEN_LIFETIME = timedelta(days=1)
+
+
+def hash_token(secret):
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+class ImportToken(models.Model):
+    """Lets the Import job upload for one day. Only the SHA-256 hash of the secret is stored."""
+
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    @classmethod
+    def issue(cls):
+        """Create a token and return its secret, which is never stored."""
+        secret = secrets.token_urlsafe()
+        cls.objects.create(token_hash=hash_token(secret))
+        return secret
+
+    @classmethod
+    def is_valid(cls, secret):
+        oldest = timezone.now() - IMPORT_TOKEN_LIFETIME
+        return cls.objects.filter(token_hash=hash_token(secret), created_at__gt=oldest).exists()
