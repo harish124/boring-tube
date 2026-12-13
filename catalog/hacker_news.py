@@ -41,6 +41,7 @@ def _request_page(page: int, window: str = "") -> dict:
         with urlopen(f"{HN_SEARCH_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
             return json.load(resp)
     except (URLError, OSError, ValueError) as exc:
+        log.debug("hacker news request failed (the caller logs the slice): %r", exc)
         raise HackerNewsError(f"hacker news search failed: {exc!r}") from exc
 
 

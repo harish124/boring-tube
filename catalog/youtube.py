@@ -1,5 +1,6 @@
 """Narrow YouTube client: one videos.list call per batch of ids; search.list is never used."""
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -9,6 +10,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from urllib.request import urlopen
 
 from django.core.exceptions import ImproperlyConfigured
+
+log = logging.getLogger(__name__)
 
 API_KEY_ENV = "YOUTUBE_API_KEY"
 VIDEOS_LIST_URL = "https://www.googleapis.com/youtube/v3/videos"
@@ -61,6 +64,7 @@ def _request_items(ids: list[str]) -> list[dict]:
         with urlopen(f"{VIDEOS_LIST_URL}?{query}", timeout=REQUEST_TIMEOUT_SECONDS) as resp:
             return json.load(resp)["items"]
     except (URLError, OSError, ValueError, KeyError) as exc:  # HTTPError is a URLError
+        log.error("videos.list failed: %r", exc)  # exc, never the URL: it carries the API key
         raise YouTubeError(f"videos.list failed: {exc!r}") from exc
 
 
@@ -97,7 +101,8 @@ def extract_video_id(url: str) -> str | None:
         url = "https://" + url
     try:
         parts = urlparse(url)
-    except ValueError:
+    except ValueError as exc:
+        log.warning("unparseable video link: %s", exc)
         return None
     if parts.hostname in ("youtu.be", "www.youtu.be"):
         cand = parts.path.lstrip("/")

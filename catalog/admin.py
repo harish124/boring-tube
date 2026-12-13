@@ -1,9 +1,13 @@
+import logging
+
 from django import forms
 from django.core.exceptions import ImproperlyConfigured
 from django.contrib import admin
 
 from . import youtube
 from .models import MISCELLANEOUS, Category, ParkedVideo, Video
+
+log = logging.getLogger(__name__)
 
 
 @admin.register(ParkedVideo)
@@ -34,10 +38,10 @@ class AddVideoForm(forms.ModelForm):
         fields = ["category"]
 
     def clean(self):
-        data = super().clean()
-        if "youtube_url" not in data:
-            return data
-        vid = youtube.extract_video_id(data["youtube_url"])
+        cleaned = super().clean()
+        if "youtube_url" not in cleaned:
+            return cleaned
+        vid = youtube.extract_video_id(cleaned["youtube_url"])
         if vid is None:
             raise forms.ValidationError("That is not a valid YouTube video link.")
         if Video.objects.filter(youtube_id=vid).exists():
@@ -45,8 +49,10 @@ class AddVideoForm(forms.ModelForm):
         try:
             details = youtube.fetch_details([vid]).get(vid)
         except ImproperlyConfigured as exc:
+            log.error("youtube not configured: %s", exc)
             raise forms.ValidationError(f"YouTube is not configured: {exc}")
-        except youtube.YouTubeError:
+        except youtube.YouTubeError as exc:
+            log.error("youtube lookup failed for %s: %s", vid, exc)
             raise forms.ValidationError("Could not reach YouTube. Try again in a moment.")
         if details is None:
             raise forms.ValidationError("That is not a public YouTube video.")
@@ -57,7 +63,7 @@ class AddVideoForm(forms.ModelForm):
         inst.title, inst.description = details.title, details.description
         inst.duration_seconds, inst.views = details.duration_seconds, details.views
         inst.likes, inst.uploaded_at = details.likes, details.uploaded_at
-        return data
+        return cleaned
 
 
 @admin.register(Video)

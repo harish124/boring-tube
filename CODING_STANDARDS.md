@@ -13,6 +13,10 @@ No linter can check these. A reviewer looks for each one.
 - **A constant says why.** A named constant carries a comment giving the reason for its value, not a restatement of its name.
 - **Test names say the behaviour.** `test_<expected_behaviour>_<condition>`, for example `test_hidden_video_is_excluded_from_listing`.
 - **Answer a question once, in the repo.** When a reviewer asks where a value comes from or how two things relate, put the answer in a comment, `GLOSSARY.md` or an ADR, not only in the PR thread.
+- **One try covers the whole step, not one statement.** Run, parse and read the answer inside a single `try`, then catch the few expected errors once.
+- **A fixed value gets a named constant.** CLI flags and prompt text that never change are constants, not literals inside a function.
+- **One try covers the whole step, not one statement.** Run, parse and read the answer inside a single `try`, then catch the few expected errors once.
+- **A fixed value gets a named constant.** CLI flags and prompt text that never change are constants, not literals inside a function.
 
 ## Enforced elsewhere
 
@@ -22,6 +26,8 @@ Mechanical rules run in a local, untracked pre-push hook (`.git/hooks/pre-push`)
 - no function over 30 lines
 - no comment block over 2 lines and no docstring over 3 lines: the code is the source of truth
 - no one-letter names (name it by its role)
+- no vague variable names (`temp`, `data`, `best`, `tmp`, `res`, `ret`, `val`, `info`, `stuff`, `thing`, `foo`, `bar`)
+- the first statement of every `except` clause logs the error (`log`, `logger` or `logging`)
 - no function with McCabe complexity over 10 (`ruff` rule `C901`)
 - `ruff check`
 - the Django test suite
