@@ -58,7 +58,7 @@ def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> i
         if missing:
             raise AppError(f"set {' and '.join(missing)} before running the Feeder")
         run_import(AppClient(environ[APP_URL_ENV], environ[TOKEN_ENV]), args)
-    except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError) as exc:
+    except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError, hn_state.SkipCountsError) as exc:
         log.error("feeder stopped: %s", exc)
         print(f"Feeder stopped: {exc}", file=sys.stderr)
         return EXIT_FAILED

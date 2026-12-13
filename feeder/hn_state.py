@@ -47,18 +47,22 @@ def is_skip_count_mapping_valid(value) -> bool:
         for key, count in value.items())
 
 
+class SkipCountsError(Exception):
+    """The per-video skip counts file is damaged; the run stops rather than forget the counts."""
+
+
 def read_skip_counts() -> dict[str, int]:
+    path = skip_counts_path()
     try:
-        counts = json.loads(skip_counts_path().read_text())
-    except FileNotFoundError as exc:
-        log.warning("no per-video skip counts file, starting from none: %s", exc)
+        counts = json.loads(path.read_text())
+    except FileNotFoundError:  # first run: nothing skipped yet
+        log.info("no skip counts file yet, starting from none")
         return {}
-    except ValueError as exc:  # empty or corrupt counts as no skips yet
-        log.error("per-video skip counts file is not json, starting from none: %s", exc)
-        return {}
+    except ValueError as exc:
+        log.error("skip counts file is not json: %s", exc)
+        raise SkipCountsError(f"{path} is not json ({exc}); fix or delete it, then run again") from exc
     if not is_skip_count_mapping_valid(counts):
-        log.error("per-video skip counts file is not a dict of id to count, starting from none")
-        return {}
+        raise SkipCountsError(f"{path} is not a map of video id to count; fix or delete it, then run again")
     return counts
 
 

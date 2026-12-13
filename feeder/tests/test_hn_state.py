@@ -20,12 +20,15 @@ class SkipCountsTests(unittest.TestCase):
         hn_state.write_skip_counts({"aaaaaaaaaaa": 2})
         self.assertEqual(hn_state.read_skip_counts(), {"aaaaaaaaaaa": 2})
 
-    def test_wrong_shaped_file_is_empty_and_logged_as_error(self):
-        for text in ('[1, 2]', '{"a": "x"}', '{"a": true}', '{"a": 1.5}', '"text"'):
+    def test_missing_file_means_no_skips_yet(self):
+        self.assertEqual(hn_state.read_skip_counts(), {})
+
+    def test_corrupt_or_wrong_shaped_file_stops_the_run(self):
+        for text in ('', '{not json', '[1, 2]', '{"a": "x"}', '{"a": true}', '{"a": 1.5}', '"text"'):
             with self.subTest(text=text):
                 hn_state.skip_counts_path().write_text(text)
-                with self.assertLogs(hn_state.log, level="ERROR"):
-                    self.assertEqual(hn_state.read_skip_counts(), {})
+                with self.assertRaises(hn_state.SkipCountsError):
+                    hn_state.read_skip_counts()
 
     def test_no_temp_file_is_left_after_writes(self):
         hn_state.write_last_run(5)
