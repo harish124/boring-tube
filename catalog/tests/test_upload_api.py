@@ -1,0 +1,125 @@
+"""POST /api/videos/: the Import job uploads finished Videos and parked ids.
+
+Request JSON:
+  {"videos": [{"youtube_id", "category" (a Category name), "title", "description",
+               "duration_seconds", "views", "likes", "uploaded_at" (YYYY-MM-DD), "hn_points" (or null)}],
+   "parked": [{"youtube_id", "error_code", "attempts"}]}
+Reply JSON (200):
+  {"accepted": ["<youtube_id>", ...], "rejected": [{"youtube_id": "...", "reason": "..."}]}
+"""
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from catalog.models import Category, ParkedVideo, Video
+from catalog.tests.test_import_token import create_token_in_admin
+
+UPLOAD_URL = "/api/videos/"
+MAX_PER_CALL = 50
+HTTP_BAD_REQUEST = 400
+HTTP_UNAUTHORIZED = 401
+HTTP_METHOD_NOT_ALLOWED = 405
+FIRST_ID = "vid00000001"
+PARKED_ID = "pk000000001"
+
+
+def video_row(youtube_id=FIRST_ID, category="Science", **overrides):
+    row = {
+        "youtube_id": youtube_id, "category": category, "title": "A talk", "description": "About things",
+        "duration_seconds": 600, "views": 1000, "likes": 50, "uploaded_at": "2024-05-01", "hn_points": 120,
+    }
+    return {**row, **overrides}
+
+
+def parked_row(youtube_id=PARKED_ID, error_code="TOO_SHORT", attempts=1):
+    return {"youtube_id": youtube_id, "error_code": error_code, "attempts": attempts}
+
+
+class UploadApiTests(TestCase):
+    def setUp(self):
+        get_user_model().objects.create_superuser("owner", password="pw")
+        self.client.login(username="owner", password="pw")
+        Category.objects.create(name="Science")
+        self.token = create_token_in_admin(self.client)
+        self.client.logout()
+
+    def post(self, body, token="default"):
+        token = self.token if token == "default" else token
+        extra = {"headers": {"Authorization": f"Bearer {token}"}} if token else {}
+        return self.client.post(UPLOAD_URL, json.dumps(body), content_type="application/json", **extra)
+
+    def test_valid_video_is_stored_with_all_fields_and_accepted(self):
+        resp = self.post({"videos": [video_row()]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"accepted": [FIRST_ID], "rejected": []})
+        stored = Video.objects.get()
+        self.assertEqual((stored.category.name, stored.title, stored.views, stored.hn_points), ("Science", "A talk", 1000, 120))
+
+    def test_duplicate_upload_stores_nothing_twice_and_is_accepted(self):
+        self.post({"videos": [video_row()]})
+        resp = self.post({"videos": [video_row()]})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["accepted"], [FIRST_ID])
+        self.assertEqual(Video.objects.count(), 1)
+
+    def test_unknown_category_is_rejected_and_no_category_created(self):
+        resp = self.post({"videos": [video_row(category="Cooking"), video_row("vid00000002")]})
+        body = resp.json()
+        self.assertEqual(body["accepted"], ["vid00000002"])
+        self.assertEqual([r["youtube_id"] for r in body["rejected"]], [FIRST_ID])
+        self.assertFalse(Category.objects.filter(name="Cooking").exists())
+        self.assertEqual(Video.objects.count(), 1)
+
+    def test_row_missing_a_field_is_rejected(self):
+        bad = video_row()
+        del bad["title"]
+        body = self.post({"videos": [bad]}).json()
+        self.assertEqual(body["accepted"], [])
+        self.assertEqual(body["rejected"][0]["youtube_id"], FIRST_ID)
+
+    def test_more_than_fifty_videos_is_refused(self):
+        rows = [video_row(f"vid{n:08d}") for n in range(MAX_PER_CALL + 1)]
+        self.assertEqual(self.post({"videos": rows}).status_code, HTTP_BAD_REQUEST)
+        self.assertEqual(Video.objects.count(), 0)
+
+    def test_exactly_fifty_videos_is_allowed(self):
+        rows = [video_row(f"vid{n:08d}") for n in range(MAX_PER_CALL)]
+        self.assertEqual(len(self.post({"videos": rows}).json()["accepted"]), MAX_PER_CALL)
+
+    def test_more_than_fifty_parked_ids_is_refused(self):
+        rows = [parked_row(f"pk{n:08d}") for n in range(MAX_PER_CALL + 1)]
+        self.assertEqual(self.post({"parked": rows}).status_code, HTTP_BAD_REQUEST)
+
+    def test_parked_ids_are_stored_with_error_code_and_attempts(self):
+        resp = self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        self.assertEqual(resp.json(), {"accepted": [PARKED_ID], "rejected": []})
+        row = ParkedVideo.objects.get()
+        self.assertEqual((row.error_code, row.attempts), ("LABEL_SKIPPED", 3))
+
+    def test_duplicate_parked_id_is_accepted_and_stored_once(self):
+        self.post({"parked": [parked_row()]})
+        self.assertEqual(self.post({"parked": [parked_row()]}).json()["accepted"], [PARKED_ID])
+        self.assertEqual(ParkedVideo.objects.count(), 1)
+
+    def test_parked_id_with_unknown_error_code_is_rejected(self):
+        body = self.post({"parked": [parked_row(error_code="NOPE")]}).json()
+        self.assertEqual(body["accepted"], [])
+        self.assertEqual(body["rejected"][0]["youtube_id"], PARKED_ID)
+        self.assertEqual(ParkedVideo.objects.count(), 0)
+
+    def test_invalid_json_gets_400(self):
+        resp = self.client.post(UPLOAD_URL, "{", content_type="application/json",
+                                headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(resp.status_code, HTTP_BAD_REQUEST)
+
+    def test_missing_token_gets_401_and_stores_nothing(self):
+        self.assertEqual(self.post({"videos": [video_row()]}, token=None).status_code, HTTP_UNAUTHORIZED)
+        self.assertEqual(Video.objects.count(), 0)
+
+    def test_wrong_token_gets_401(self):
+        self.assertEqual(self.post({"videos": [video_row()]}, token="wrong").status_code, HTTP_UNAUTHORIZED)
+
+    def test_get_is_not_allowed(self):
+        resp = self.client.get(UPLOAD_URL, headers={"Authorization": f"Bearer {self.token}"})
+        self.assertEqual(resp.status_code, HTTP_METHOD_NOT_ALLOWED)

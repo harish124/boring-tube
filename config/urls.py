@@ -11,5 +11,6 @@ urlpatterns = [
     path('search/', views.search, name='search'),
     path('api/categories/', api.categories, name='api_categories'),
     path('api/known-ids/', api.known_ids, name='api_known_ids'),
+    path('api/videos/', api.upload_videos, name='api_upload_videos'),
     path('admin/', admin.site.urls),
 ]
