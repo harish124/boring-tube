@@ -2,6 +2,19 @@
 
 A deliberately boring way to find and watch YouTube videos. Django, server-rendered; the owner manages the Catalog in Django admin. See `GLOSSARY.md` and `docs/adr/`.
 
+## Contents
+
+- [Architecture](#architecture)
+- [Run](#run)
+- [Test](#test)
+- [Refresh job](#refresh-job)
+- [Import job](#import-job)
+- [License](#license)
+
+## Architecture
+
+Diagram: [docs/architecture.excalidraw](docs/architecture.excalidraw) (open in the Excalidraw app).
+
 ## Run
 
 ```bash
@@ -33,15 +46,28 @@ Schedule it at least every 30 days (YouTube's limit on keeping stored data). Wee
 0 3 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py refresh_videos
 ```
 
-## Hacker News import
+## Import job
 
-`import_hn` adds Hacker News stories that link to YouTube into Miscellaneous. `--incremental` asks only for stories since the last successful run (minus a one-day overlap; repeats are dropped by video id). The run time is kept in `hn_last_run` (override with `HN_IMPORT_STATE_FILE`) and moves forward only when a run finishes without errors. Weekly cron example:
+The Import job (`import_job/`) runs on the owner's Mac, not on the hosted App. It reads Hacker News, checks videos on YouTube, labels them with the local Claude CLI (ADR-0002) and uploads the results to the App. The App no longer fetches or labels anything itself.
 
+```bash
+IMPORT_APP_URL=https://your-app IMPORT_TOKEN=... YOUTUBE_API_KEY=... python -m import_job --incremental
 ```
-0 4 * * 1  cd /path/to/boring-tube && YOUTUBE_API_KEY=... .venv/bin/python manage.py import_hn --incremental
-```
 
-`import_hn` then labels each new Video with the local Claude CLI (50 titles per call, one call at a time; see ADR-0002). Env vars: `LABEL_CLI` (binary, default `claude`; e.g. `pclaude`), `LABEL_MODEL` (passed as `--model`; unset uses the CLI default). Videos from label calls that succeeded are stored; a batch whose call fails after the retries is left unstored, and the run exits non-zero without moving the `--incremental` checkpoint. A server needs `CLAUDE_CODE_OAUTH_TOKEN`.
+`--incremental` asks only for stories since the last successful run; `--full` pages through all history.
+
+| Env var | Needed | Meaning |
+|---|---|---|
+| `IMPORT_APP_URL` | yes | Base URL of the App |
+| `IMPORT_TOKEN` | yes | Import token from the App's admin |
+| `YOUTUBE_API_KEY` | yes | Google Cloud API key for the Import job |
+| `LABEL_CLI` | no | Claude binary, default `claude` |
+| `LABEL_MODEL` | no | Passed as `--model`; unset uses the CLI default |
+| `HN_IMPORT_STATE_FILE` | no | Where the last-run time is kept (default `hn_last_run`) |
+
+Import token flow: in the App's admin open Import tokens and add one. The secret is shown once and works for one day. Set it as `IMPORT_TOKEN` and run the job.
+
+Tests: `python -m unittest discover -s import_job/tests -t .`
 
 ## License
 
