@@ -36,7 +36,7 @@ Tests run against a real test database and never call the YouTube API.
 
 ## Hiding and unavailable
 
-The `hidden` checkbox in admin is the owner's own hide; an upload or `--refresh` never changes it. `unavailable` is set by the Feeder's `--refresh` only (read-only in admin). A Video is shown only when neither is set. Unavailable Videos stay in the Catalog but are not listed, searched or playable. Videos are added with the Feeder (`--add`), not in admin.
+The `hidden` checkbox in admin is the owner's own hide; an upload or `--refresh` never changes it. `unavailable` is set by the Feeder's `--refresh` only (read-only in admin). A Video is shown only when neither is set. Unavailable Videos stay in the Catalog but are not listed, searched or playable. Videos are added with the Feeder (`--add`), not in admin. Run `python -m feeder --refresh` at least every 30 days (YouTube's limit on keeping stored data).
 
 ## Feeder
 

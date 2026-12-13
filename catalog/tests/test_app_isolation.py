@@ -24,7 +24,7 @@ class AppIsolationTests(SimpleTestCase):
             for path in (ROOT / app_dir).rglob("*.py"):
                 if "tests" in path.parts or "migrations" in path.parts:
                     continue
-                tree = ast.parse(path.read_text())
+                tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
                 if any(name.split(".")[0] == FEEDER for name in imported_modules(tree)):
                     offenders.append(str(path.relative_to(ROOT)))
         self.assertEqual(offenders, [])
