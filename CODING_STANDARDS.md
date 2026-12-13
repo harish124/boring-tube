@@ -1,7 +1,5 @@
 # Coding standards
 
-Adapted from `qvision-sensor-cbom` `crates/tde/CODING_STANDARDS.md` for this Django site.
-
 ## Caught in review
 
 No linter can check these. A reviewer looks for each one.
