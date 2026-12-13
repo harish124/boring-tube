@@ -131,7 +131,7 @@ class ImportHnTests(TestCase):
         self.assertEqual(self.misc_ids(), {"goodgoodgoo"})
         self.assertEqual(
             summary,
-            "Found 5, imported 1. Skipped: duplicate 0, already_in_catalog 0, unavailable 2, too_short 1, "
+            "Found 5, imported 1. Skipped: duplicate 0, already_in_catalog 0, parked 0, unavailable 2, too_short 1, "
             "not_embeddable 1.\n",
         )
 

@@ -33,6 +33,18 @@ class Scripted(FakeClaude):
         return subprocess.CompletedProcess(command, 0, json.dumps(body), "")
 
 
+class RawAnswer(FakeClaude):
+    """Answers with the given raw `labels` rows, whatever their shape."""
+
+    def __init__(self, rows):
+        super().__init__()
+        self.rows = rows
+
+    def __call__(self, command, **kwargs):
+        body = {"is_error": False, "result": "", "structured_output": {"labels": self.rows}}
+        return subprocess.CompletedProcess(command, 0, json.dumps(body), "")
+
+
 class LabelTests(TestCase):
     def setUp(self):
         state_dir = tempfile.TemporaryDirectory()
@@ -117,11 +129,13 @@ class LabelTests(TestCase):
         self.assertEqual(sorted(allowed), sorted(["Music", MISCELLANEOUS]))
 
     def test_non_zero_exit_stores_nothing(self):
-        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(returncode=1))
+        with self.assertRaises(CommandError):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(returncode=1))
         self.assertEqual(Video.objects.count(), 0)
 
     def test_is_error_stores_nothing(self):
-        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(is_error=True))
+        with self.assertRaises(CommandError):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], FakeClaude(is_error=True))
         self.assertEqual(Video.objects.count(), 0)
 
     def scripted_run(self, claude, count=MANY):
@@ -135,7 +149,8 @@ class LabelTests(TestCase):
         self.assertEqual((len(claude.calls), Video.objects.count()), (4, 1))
 
     def test_batch_failing_every_retry_is_skipped_and_later_batches_still_run(self):
-        self.scripted_run(Scripted(failures=4))  # first call plus its 3 retries
+        with self.assertRaises(CommandError):  # the run still ends non-zero
+            self.scripted_run(Scripted(failures=4))  # first call plus its 3 retries
         self.assertEqual(self.waits(), [2, 4, 8])
         self.assertEqual(Video.objects.count(), MANY - BATCH)
 
@@ -193,3 +208,40 @@ class LabelTests(TestCase):
     def test_stored_videos_are_not_parked(self):
         self.run_dropping(drop=())
         self.assertFalse(ParkedVideo.objects.exists())
+
+    def run_failing_first_batch(self):
+        ids = [vid(n) for n in range(MANY)]
+        with mock.patch("catalog.hacker_news.urlopen", FakeAlgolia([[story(watch(i)) for i in ids]])), \
+                mock.patch("catalog.youtube.urlopen", FakeYouTube([item(i) for i in ids])), \
+                mock.patch("catalog.claude_cli.subprocess.run", Scripted(failures=4)), \
+                mock.patch("catalog.hn_state.write_last_run") as checkpoint:
+            with self.assertRaises(CommandError):
+                call_command("import_hn", "--incremental", stdout=StringIO())
+        return checkpoint
+
+    def test_batch_failing_every_retry_counts_no_skips_and_parks_nothing(self):
+        self.run_failing_first_batch()
+        self.assertFalse(ParkedVideo.objects.exists())
+
+    def test_failed_batch_makes_the_run_fail_and_keeps_the_checkpoint(self):
+        checkpoint = self.run_failing_first_batch()
+        checkpoint.assert_not_called()
+        self.assertEqual(Video.objects.count(), MANY - BATCH)
+
+    def test_malformed_rows_are_ignored_and_count_as_a_skip(self):
+        for rows in (["junk", None, 5], [{"id": ["a"], "category": MISCELLANEOUS}]):
+            self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawAnswer(rows))
+        self.assertEqual(ParkedVideo.objects.get(youtube_id="aaaaaaaaaaa").attempts, 2)
+
+    def test_invalid_row_does_not_block_a_later_valid_row_for_the_same_id(self):
+        rows = [{"id": "aaaaaaaaaaa", "category": "Cooking"}, {"id": "aaaaaaaaaaa", "category": "Music"}]
+        self.run_import([story(watch("aaaaaaaaaaa"))], [item("aaaaaaaaaaa")], RawAnswer(rows))
+        self.assertEqual(self.category_of("aaaaaaaaaaa"), "Music")
+
+    def test_parked_ids_are_reported_apart_from_already_in_catalog(self):
+        ParkedVideo.objects.create(youtube_id="aaaaaaaaaaa", error_code=ParkedVideo.ErrorCode.TOO_SHORT)
+        out = StringIO()
+        with mock.patch("catalog.hacker_news.urlopen", FakeAlgolia([[story(watch("aaaaaaaaaaa"))]])):
+            call_command("import_hn", stdout=out)
+        self.assertIn("already_in_catalog 0", out.getvalue())
+        self.assertIn("parked 1", out.getvalue())
