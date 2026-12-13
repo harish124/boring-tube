@@ -10,5 +10,6 @@ urlpatterns = [
     path('video/<int:video_id>/', views.video, name='video'),
     path('search/', views.search, name='search'),
     path('api/categories/', api.categories, name='api_categories'),
+    path('api/known-ids/', api.known_ids, name='api_known_ids'),
     path('admin/', admin.site.urls),
 ]

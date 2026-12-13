@@ -3,7 +3,7 @@ from functools import wraps
 
 from django.http import JsonResponse
 
-from catalog.models import Category, ImportToken
+from catalog.models import Category, ImportToken, ParkedVideo, Video
 
 BEARER_PREFIX = "Bearer "
 # HTTP "Unauthorized": the status the Import job treats as "stop and create a new token".
@@ -27,3 +27,21 @@ def require_import_token(view):
 @require_import_token
 def categories(request):
     return JsonResponse({"categories": list(Category.objects.values_list("name", flat=True))})
+
+
+# The Import job asks for ids in pages this big; a full page carries a cursor to the next one.
+KNOWN_IDS_PAGE_SIZE = 1000
+
+
+@require_import_token
+def known_ids(request):
+    """Ids of Videos in the Catalog plus parked ids, sorted, one page after the `after` cursor."""
+    after = request.GET.get("after", "")
+    known, parked = (
+        model.objects.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
+        for model in (Video, ParkedVideo)
+    )
+    page = list(known.union(parked).order_by("youtube_id")[: KNOWN_IDS_PAGE_SIZE + 1])
+    has_more = len(page) > KNOWN_IDS_PAGE_SIZE
+    page = page[:KNOWN_IDS_PAGE_SIZE]
+    return JsonResponse({"ids": page, "next": page[-1] if has_more else None})
