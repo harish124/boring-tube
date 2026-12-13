@@ -37,7 +37,7 @@ def write_last_run(timestamp: int) -> None:
 
 def skip_counts_path() -> Path:
     # LABEL_SKIPPED attempts live in a local file beside the checkpoint: the App only learns an id once it is finally parked.
-    return state_path().with_name("label_skips.json")
+    return state_path().with_name("per_video_skip_counts.json")
 
 
 def is_skip_count_mapping_valid(value) -> bool:
@@ -51,13 +51,13 @@ def read_skip_counts() -> dict[str, int]:
     try:
         counts = json.loads(skip_counts_path().read_text())
     except FileNotFoundError as exc:
-        log.warning("no label-skips file, starting from none: %s", exc)
+        log.warning("no per-video skip counts file, starting from none: %s", exc)
         return {}
     except ValueError as exc:  # empty or corrupt counts as no skips yet
-        log.error("label-skips file is not json, starting from none: %s", exc)
+        log.error("per-video skip counts file is not json, starting from none: %s", exc)
         return {}
     if not is_skip_count_mapping_valid(counts):
-        log.error("label-skips file is not a dict of id to count, starting from none")
+        log.error("per-video skip counts file is not a dict of id to count, starting from none")
         return {}
     return counts
 

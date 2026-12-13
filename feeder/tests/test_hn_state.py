@@ -31,7 +31,7 @@ class SkipCountsTests(unittest.TestCase):
         hn_state.write_last_run(5)
         hn_state.write_skip_counts({})
         names = sorted(path.name for path in Path(hn_state.state_path()).parent.iterdir())
-        self.assertEqual(names, ["hn_last_run", "label_skips.json"])
+        self.assertEqual(names, ["hn_last_run", "per_video_skip_counts.json"])
 
 
 if __name__ == "__main__":
