@@ -6,6 +6,8 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
+from catalog import youtube
+
 log = logging.getLogger("catalog.hacker_news")
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 # Stories below this score are mostly noise; 50 keeps only links the community valued.
@@ -52,7 +54,8 @@ def _read_pages(window: str, label: str, probe: dict) -> tuple[list[tuple[str, i
             log.error("hacker news slice %s page %d failed, continuing with the rest: %s", label, page, exc)
             failed.append(f"{label} page {page}")
         else:
-            stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", []) if hit.get("url"))
+            stories.extend((hit["url"], hit["points"]) for hit in body.get("hits", [])
+                           if hit.get("url") and youtube.extract_video_id(hit["url"]))
             pages = body.get("nbPages", 0)
         page, body = page + 1, None
     return stories, failed

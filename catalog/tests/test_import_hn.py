@@ -417,3 +417,16 @@ class FullHistoryTests(TestCase):
             found, failed = hacker_news.fetch_all_stories(OLDEST, OLDEST + 1)
         self.assertEqual((len(found), failed), (SLICE_CAP, []))
         self.assertIn(str(OLDEST), logs.output[0])
+
+
+class FetchKeepsOnlyYouTubeTests(TestCase):
+    def test_lookalike_hosts_dropped_and_real_youtube_hosts_kept(self):
+        kept = [watch(vid(1)), f"https://youtube.com/watch?v={vid(2)}",
+                f"https://m.youtube.com/watch?v={vid(3)}", f"https://youtu.be/{vid(4)}"]
+        dropped = [f"https://notyoutube.com/watch?v={vid(5)}", "https://example.com/youtu-be-story",
+                   f"https://youtu.be.evil.com/{vid(6)}"]
+        algolia = FakeAlgolia([[story(url) for url in kept + dropped]])
+        with mock.patch("catalog.hacker_news.urlopen", algolia):
+            stories, failed = hacker_news.fetch_stories()
+        self.assertEqual([url for url, _ in stories], kept)
+        self.assertEqual(failed, [])
