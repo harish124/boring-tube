@@ -65,6 +65,44 @@ class UploadApiTests(TestCase):
         self.assertEqual(resp.json()["accepted"], [FIRST_ID])
         self.assertEqual(Video.objects.count(), 1)
 
+    def test_known_id_is_updated_with_the_uploaded_fields(self):
+        self.post({"videos": [video_row()]})
+        resp = self.post({"videos": [video_row(views=5000, likes=99, title="Renamed", unavailable=True)]})
+        self.assertEqual(resp.json(), {"accepted": [FIRST_ID], "rejected": []})
+        stored = Video.objects.get()
+        self.assertEqual((stored.views, stored.likes, stored.title, stored.unavailable), (5000, 99, "Renamed", True))
+
+    def test_update_row_may_leave_out_fields_and_keeps_the_rest(self):
+        self.post({"videos": [video_row()]})
+        self.post({"videos": [{"youtube_id": FIRST_ID, "views": 7}]})
+        stored = Video.objects.get()
+        self.assertEqual((stored.views, stored.title, stored.category.name), (7, "A talk", "Science"))
+
+    def test_update_never_changes_hidden(self):
+        self.post({"videos": [video_row()]})
+        Video.objects.update(hidden=True)
+        self.post({"videos": [video_row(views=1, hidden=False)]})
+        self.assertTrue(Video.objects.get().hidden)
+
+    def test_update_with_unknown_category_is_rejected_and_row_unchanged(self):
+        self.post({"videos": [video_row()]})
+        body = self.post({"videos": [video_row(category="Cooking", views=1)]}).json()
+        self.assertEqual(body["accepted"], [])
+        self.assertEqual(Video.objects.get().views, 1000)
+        self.assertFalse(Category.objects.filter(name="Cooking").exists())
+
+    def test_update_with_invalid_value_is_rejected_and_row_unchanged(self):
+        self.post({"videos": [video_row()]})
+        body = self.post({"videos": [video_row(views=-1)]}).json()
+        self.assertEqual(body["accepted"], [])
+        self.assertEqual(Video.objects.get().views, 1000)
+
+    def test_update_with_bad_token_gets_401_and_row_unchanged(self):
+        self.post({"videos": [video_row()]})
+        resp = self.post({"videos": [video_row(views=5000)]}, token="wrong")
+        self.assertEqual(resp.status_code, HTTP_UNAUTHORIZED)
+        self.assertEqual(Video.objects.get().views, 1000)
+
     def test_unknown_category_is_rejected_and_no_category_created(self):
         resp = self.post({"videos": [video_row(category="Cooking"), video_row("vid00000002")]})
         body = resp.json()

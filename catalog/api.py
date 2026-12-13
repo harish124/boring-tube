@@ -60,7 +60,8 @@ def known_ids(request):
 
 
 MAX_ROWS_PER_UPLOAD = 50  # per list, so one call stays a short database transaction
-VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points")
+# The fields an upload may set or update. `hidden` is the owner's alone and is never taken from a row.
+VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points", "unavailable")
 PARKED_FIELDS = ("error_code", "attempts")
 HTTP_BAD_REQUEST = 400
 HTTP_METHOD_NOT_ALLOWED = 405
@@ -74,14 +75,30 @@ def _fields(row, names):
     return {name: row[name] for name in names if name in row}
 
 
-def _store_video(row):
-    """Save one Video row; a youtube_id already stored counts as success. Raises ValidationError."""
-    if Video.objects.filter(youtube_id=row.get("youtube_id")).exists():
-        return
-    category = Category.objects.filter(name=row.get("category")).first()
+def _category_named(name):
+    category = Category.objects.filter(name=name).first()
     if category is None:
-        raise ValidationError(f"unknown category: {row.get('category')!r}")
-    video = Video(youtube_id=row.get("youtube_id"), category=category, **_fields(row, VIDEO_FIELDS))
+        raise ValidationError(f"unknown category: {name!r}")
+    return category
+
+
+def _update_video(video, row):
+    """Apply the fields present in row to a stored Video. Raises ValidationError."""
+    if "category" in row:
+        video.category = _category_named(row["category"])
+    for name, value in _fields(row, VIDEO_FIELDS).items():
+        setattr(video, name, value)
+    video.full_clean(validate_unique=False)
+    video.save()
+
+
+def _store_video(row):
+    """Save one Video row, or update it when its youtube_id is already stored. Raises ValidationError."""
+    existing = Video.objects.filter(youtube_id=row.get("youtube_id")).first()
+    if existing is not None:
+        return _update_video(existing, row)
+    video = Video(youtube_id=row.get("youtube_id"), category=_category_named(row.get("category")),
+                  **_fields(row, VIDEO_FIELDS))
     video.full_clean(validate_unique=False)
     try:
         logger.debug("trying: video.save()")
