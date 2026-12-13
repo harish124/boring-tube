@@ -8,9 +8,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from catalog.listing import DEFAULT_PAGE_SIZE, PAGE_SIZES, SORT_FIELDS, listing_videos, next_sort
 from catalog.models import Category, Video
 from catalog.pager import WINDOW, go_page, window
-from feeder.youtube import SECONDS_PER_HOUR, SECONDS_PER_MINUTE
 
 log = logging.getLogger(__name__)
+
+SECONDS_PER_MINUTE = 60
+SECONDS_PER_HOUR = 3600
 
 COLUMNS = (("title", "Title"), ("duration", "Duration"), ("views", "Views"),
            ("likes", "Likes"), ("uploaded", "Uploaded"))

@@ -4,7 +4,7 @@
 
 No linter can check these. A reviewer looks for each one.
 
-- **Reuse before adding.** Before adding a default, limit or helper, look for an existing one (for example `MAX_IDS_PER_CALL` and the seconds constants in `feeder/youtube.py`). Share it by importing it, not by copying the number.
+- **Reuse before adding.** Before adding a default, limit or helper, look for an existing one (for example `MAX_IDS_PER_CALL` in `feeder/youtube.py`). Share it by importing it, not by copying the number, except across the App and Feeder: the App never imports `feeder`.
 - **The verb matches the work.** `validate_*` checks and returns the value, `parse_*` converts, `build_*` constructs the thing the name says, `fetch_*` calls out to YouTube. A check can only see that a name starts with a verb, not that the verb is true.
 - **A yes/no function says what it checks, as a sentence.** Name it `is_<subject>_<state>` (`is_skip_count_mapping_valid`), so it reads "is the skip-count mapping valid?". Spell out the subject: not `is_valid_skips` (what are skips?) and not `validate_skip_counts` (reads as validating while counting). Not mechanically checkable: a linter cannot tell whether a subject is clear.
 - **Name a thing by its role.** "hidden" means the owner hid it; "unavailable" means YouTube stopped serving it. Never use a family word (`status`, `flag`, `record`) that fits both. Use the words in `GLOSSARY.md`.
