@@ -1,6 +1,10 @@
+import logging
+
 from django.contrib import admin, messages
 
 from .models import MISCELLANEOUS, Category, ImportToken, ParkedVideo, Video
+
+log = logging.getLogger(__name__)
 
 
 @admin.register(ParkedVideo)
@@ -30,6 +34,7 @@ class VideoAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         # Videos arrive through the Feeder (`--add LINK`), which owns every YouTube call.
+        log.debug("admin add refused for %s: Videos come from the Feeder", request.user)
         return False
 
 
