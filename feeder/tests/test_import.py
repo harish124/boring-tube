@@ -1,0 +1,215 @@
+"""The Feeder end to end: Hacker News, YouTube, the App and the Claude CLI are stubbed at the edge."""
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlparse
+
+from feeder import hn_state, run
+from feeder.tests.fake_claude import FakeClaude
+
+APP = "https://boring.example.com"
+CATEGORIES = ["Miscellaneous", "Music"]
+NOW = 2_000_000_000
+STORY_TIME = 1_700_000_000
+BATCH_LIMIT = 50
+MANY_VIDEOS = 120
+TOKEN = "tok"
+
+
+def vid(number):
+    return f"v{number:010d}"
+
+
+def watch(video_id):
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def story(video_id, points=100, title="HN title", created=STORY_TIME):
+    return {"url": watch(video_id), "points": points, "title": title, "created_at_i": created}
+
+
+def item(video_id, duration="PT1H2M3S", embeddable=True):
+    return {"id": video_id,
+            "snippet": {"title": f"T {video_id}", "description": "D", "publishedAt": "2020-01-02T03:04:05Z"},
+            "contentDetails": {"duration": duration}, "statistics": {"viewCount": "1000", "likeCount": "10"},
+            "status": {"privacyStatus": "public", "embeddable": embeddable}}
+
+
+def reply(body):
+    return io.BytesIO(json.dumps(body).encode())
+
+
+class FakeApp:
+    """The App's endpoints: records every upload body and accepts or rejects it."""
+
+    def __init__(self, known=(), upload_status=200, reject=False):
+        self.known, self.upload_status, self.reject, self.uploads = list(known), upload_status, reject, []
+
+    def __call__(self, request, timeout=None):
+        if request.get_method() == "POST":
+            return self.upload(request)
+        if "/api/categories/" in request.full_url:
+            return reply({"categories": CATEGORIES})
+        return reply({"ids": sorted(self.known), "next": None})
+
+    def upload(self, request):
+        if self.upload_status != 200:
+            raise HTTPError(request.full_url, self.upload_status, "error", {}, None)
+        body = json.loads(request.data)
+        self.uploads.append(body)
+        rows = body["videos"] + body["parked"]
+        if self.reject:
+            return reply({"accepted": [], "rejected": [{"youtube_id": row["youtube_id"], "reason": "no"} for row in rows]})
+        return reply({"accepted": [row["youtube_id"] for row in rows], "rejected": []})
+
+    def videos(self):
+        return [row for body in self.uploads for row in body["videos"]]
+
+    def parked(self):
+        return [row for body in self.uploads for row in body["parked"]]
+
+
+class FakeAlgolia:
+    """Serves stories on one page, honouring the created_at_i lower bound."""
+
+    def __init__(self, stories):
+        self.stories, self.urls = stories, []
+
+    def __call__(self, url, *args, **kwargs):
+        self.urls.append(url)
+        filters = parse_qs(urlparse(url).query)["numericFilters"][0]
+        since = int(re.search(r"created_at_i>=(\d+)", filters).group(1))
+        hits = [hit for hit in self.stories if hit["created_at_i"] >= since]
+        return reply({"hits": hits, "nbHits": len(hits), "nbPages": 1})
+
+
+class FakeYouTube:
+    def __init__(self, items):
+        self.items, self.urls = items, []
+
+    def __call__(self, url, *args, **kwargs):
+        self.urls.append(url)
+        ids = parse_qs(urlparse(url).query)["id"][0].split(",")
+        return reply({"items": [one for one in self.items if one["id"] in ids]})
+
+
+class ImportJobTests(unittest.TestCase):
+    def setUp(self):
+        state_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(state_dir.cleanup)
+        self.state_file = os.path.join(state_dir.name, "hn_last_run")
+        env = mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": "key", "HN_IMPORT_STATE_FILE": self.state_file})
+        env.start()
+        self.addCleanup(env.stop)
+        self.claude = FakeClaude()
+
+    def go(self, stories, items, app=None, *flags, claude=None):
+        self.app, self.algolia, self.youtube = app or FakeApp(), FakeAlgolia(stories), FakeYouTube(items)
+        environ = {run.APP_URL_ENV: APP, run.TOKEN_ENV: TOKEN}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch("feeder.app_client.urlopen", self.app), \
+                mock.patch("feeder.hacker_news.urlopen", self.algolia), \
+                mock.patch("feeder.youtube.urlopen", self.youtube), \
+                mock.patch("feeder.claude_cli.subprocess.run", claude or self.claude), \
+                mock.patch("time.time", return_value=NOW), redirect_stdout(out), redirect_stderr(err):
+            code = run.main(environ, list(flags))
+        return code, out.getvalue(), err.getvalue()
+
+    def checkpoint(self):
+        if not os.path.exists(self.state_file):
+            return None
+        with open(self.state_file) as handle:
+            return int(handle.read())
+
+    def test_uploads_labelled_video_with_stored_fields_and_moves_checkpoint(self):
+        code, _, _ = self.go([story("aaaaaaaaaaa", points=80)], [item("aaaaaaaaaaa")],
+                             claude=FakeClaude({"aaaaaaaaaaa": "Music"}))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.app.videos(), [{
+            "youtube_id": "aaaaaaaaaaa", "category": "Music", "title": "T aaaaaaaaaaa", "description": "D",
+            "duration_seconds": 3723, "views": 1000, "likes": 10, "uploaded_at": "2020-01-02", "hn_points": 80}])
+        self.assertEqual(self.checkpoint(), NOW)
+
+    def test_ids_the_app_already_knows_are_not_sent_to_youtube_or_claude(self):
+        self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb")], [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")],
+                FakeApp(known=["aaaaaaaaaaa"]))
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ["bbbbbbbbbbb"])
+        self.assertNotIn("aaaaaaaaaaa", self.youtube.urls[0])
+
+    def test_youtube_rejections_are_uploaded_as_parked_with_one_attempt(self):
+        self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb"), story("ccccccccccc")],
+                [item("aaaaaaaaaaa", duration="PT30S"), item("bbbbbbbbbbb", embeddable=False)])
+        self.assertEqual(sorted((row["youtube_id"], row["error_code"], row["attempts"]) for row in self.app.parked()),
+                         [("aaaaaaaaaaa", "TOO_SHORT", 1), ("bbbbbbbbbbb", "UNAVAILABLE", 1),
+                          ("ccccccccccc", "UNAVAILABLE", 1)])
+        self.assertEqual(self.app.videos(), [])
+
+    def test_label_skipped_id_is_parked_on_the_third_run_with_three_attempts(self):
+        skipper = FakeClaude(drop=["aaaaaaaaaaa"])
+        for _ in range(2):
+            self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
+            self.assertEqual(self.app.parked(), [])
+        self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
+        self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "error_code": "LABEL_SKIPPED", "attempts": 3}])
+
+    def test_failed_label_call_still_uploads_parked_and_labelled_rows_and_ends_non_zero(self):
+        base = FakeClaude()
+
+        def claude(command, **kwargs):
+            if "dddddddddd1" in kwargs["input"]:
+                return subprocess.CompletedProcess(command, 1, "", "boom")
+            return base(command, **kwargs)
+
+        ids = ["aaaaaaaaaa1", "bbbbbbbbbb1", "cccccccccc1", "dddddddddd1"]
+        with mock.patch("feeder.labelling.LABEL_BATCH_SIZE", 2), mock.patch("feeder.labelling.sleep"):
+            code, _, _ = self.go([story(one) for one in ids],
+                                 [item(ids[0], duration="PT30S")] + [item(one) for one in ids[1:]], claude=claude)
+        self.assertNotEqual(code, 0)
+        self.assertEqual([row["youtube_id"] for row in self.app.parked()], [ids[0]])
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ids[1:3])
+        self.assertIsNone(self.checkpoint())
+        self.assertEqual(hn_state.read_skip_counts(), {})
+
+    def test_failed_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
+        code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=500))
+        self.assertNotEqual(code, 0)
+        self.assertIn("500", err)
+        self.assertIsNone(self.checkpoint())
+
+    def test_unauthorized_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
+        code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=401))
+        self.assertNotEqual(code, 0)
+        self.assertIn("401", err)
+        self.assertIsNone(self.checkpoint())
+
+    def test_rejected_rows_stop_the_run_and_keep_checkpoint(self):
+        code, _, _ = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(reject=True))
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(self.checkpoint())
+
+    def test_uploads_are_split_into_batches_of_at_most_fifty_rows(self):
+        ids = [vid(number) for number in range(MANY_VIDEOS)]
+        self.go([story(one) for one in ids], [item(one) for one in ids])
+        self.assertEqual(len(self.app.videos()), MANY_VIDEOS)
+        self.assertTrue(all(len(body["videos"]) <= BATCH_LIMIT for body in self.app.uploads))
+
+    def test_incremental_reads_since_the_checkpoint_and_full_leaves_it_alone(self):
+        hn_state.write_last_run(STORY_TIME + hn_state.OVERLAP_SECONDS + 10)
+        self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb", created=STORY_TIME + 20)],
+                [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")], None, "--incremental")
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ["bbbbbbbbbbb"])
+        self.assertEqual(self.checkpoint(), NOW)
+        os.remove(self.state_file)
+        self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], None, "--full")
+        self.assertIsNone(self.checkpoint())
+
+
+if __name__ == "__main__":
+    unittest.main()

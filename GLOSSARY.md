@@ -24,6 +24,22 @@ _Avoid_: Unsorted, inbox, pending, uncategorized
 Choosing exactly one **Category** for a newly imported **Video**, from its Hacker News title and YouTube title. Never creates a **Category**.
 _Avoid_: Tagging, classifying, auto-categorising
 
+**App**:
+The hosted boring-tube website. It serves the **Catalog** to viewers and stores what the **Feeder** uploads.
+_Avoid_: Server, backend, site
+
+**Feeder**:
+The separate program on the owner's Mac that finds new **Videos** on Hacker News, runs **Labelling** and uploads the results to the **App**. Run by hand until **launchd** is set up.
+_Avoid_: Import job, Importer, script, pipeline, cron
+
+**Import token**:
+A secret the owner creates in the **App**'s admin that lets the **Feeder** upload for one day. Shown once, then it expires.
+_Avoid_: API key, password, credential
+
+**launchd**:
+The macOS scheduler that would start the **Feeder** on a schedule, such as monthly. Not set up yet.
+_Avoid_: Cron
+
 **Search**:
 A viewer's query matched against **Video** titles in the **Catalog**; results appear as a **Listing**.
 _Avoid_: Discover, explore

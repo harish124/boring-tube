@@ -6,9 +6,9 @@ from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from catalog import youtube
+from feeder import youtube
 
-log = logging.getLogger("catalog.hacker_news")
+log = logging.getLogger("feeder.hacker_news")
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
 # Stories below this score are mostly noise; 50 keeps only links the community valued.
 MIN_POINTS = 50

@@ -2,10 +2,10 @@ import logging
 
 from django import forms
 from django.core.exceptions import ImproperlyConfigured
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from . import youtube
-from .models import MISCELLANEOUS, Category, ParkedVideo, Video
+from .models import MISCELLANEOUS, Category, ImportToken, ParkedVideo, Video
 
 log = logging.getLogger(__name__)
 
@@ -77,3 +77,19 @@ class VideoAdmin(admin.ModelAdmin):
         if obj is None:
             return AddVideoForm
         return super().get_form(request, obj, **kwargs)
+
+
+@admin.register(ImportToken)
+class ImportTokenAdmin(admin.ModelAdmin):
+    list_display = ("created_at",)
+    exclude = ("token_hash", "created_at")
+
+    def save_model(self, request, obj, form, change):
+        row, secret = ImportToken.issue_row()
+        # The form's obj is unsaved; copy the real row onto it so the log entry and redirect find a pk.
+        obj.pk, obj.token_hash, obj.created_at = row.pk, row.token_hash, row.created_at
+        obj._state.adding = False
+        messages.success(request, f"Import token (shown once, valid one day): {secret}")
+
+    def has_change_permission(self, request, obj=None):
+        return False
