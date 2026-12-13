@@ -41,14 +41,14 @@ def build_video(video_id: str, details: youtube.VideoDetails, category: Category
     )
 
 
-def best_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
+def select_top_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
     """(points, title) of the highest-scoring post per video id across every post of it."""
-    best: dict[str, tuple[int, str]] = {}
+    top_post_by_id: dict[str, tuple[int, str]] = {}
     for url, points, title in stories:
         video_id = youtube.extract_video_id(url)
-        if video_id and points >= best.get(video_id, (0, ""))[0]:
-            best[video_id] = (points, title)
-    return best
+        if video_id and points >= top_post_by_id.get(video_id, (0, ""))[0]:
+            top_post_by_id[video_id] = (points, title)
+    return top_post_by_id
 
 
 def new_ids(urls: list[str]) -> tuple[int, list[str], Counter]:
@@ -91,7 +91,7 @@ class Command(BaseCommand):
         except hacker_news.HackerNewsError as exc:
             raise CommandError(str(exc)) from exc
         found, fresh, skipped = new_ids([story[0] for story in stories])
-        posts = best_posts(stories)
+        posts = select_top_posts(stories)
         imported, failed = self.import_batches(fresh, skipped, posts)
         counts = ", ".join(f"{reason} {skipped[reason]}" for reason in SKIP_REASONS)
         self.stdout.write(f"Found {found}, imported {imported}. Skipped: {counts}.")
