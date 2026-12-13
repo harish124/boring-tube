@@ -16,8 +16,6 @@ No linter can check these. A reviewer looks for each one.
 - **Answer a question once, in the repo.** When a reviewer asks where a value comes from or how two things relate, put the answer in a comment, `GLOSSARY.md` or an ADR, not only in the PR thread.
 - **One try covers the whole step, not one statement.** Run, parse and read the answer inside a single `try`, then catch the few expected errors once.
 - **A fixed value gets a named constant.** CLI flags and prompt text that never change are constants, not literals inside a function.
-- **One try covers the whole step, not one statement.** Run, parse and read the answer inside a single `try`, then catch the few expected errors once.
-- **A fixed value gets a named constant.** CLI flags and prompt text that never change are constants, not literals inside a function.
 
 ## Enforced elsewhere
 
