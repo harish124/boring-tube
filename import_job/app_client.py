@@ -1,9 +1,10 @@
 """Reads from the App's token-protected API (see catalog/api.py). Tests stub urlopen here."""
 import json
 import logging
+from contextlib import contextmanager
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 log = logging.getLogger(__name__)
 
@@ -15,6 +16,20 @@ HTTP_UNAUTHORIZED = 401
 PLAINTEXT_HOST = "localhost"
 # Enough rejected rows in the error to diagnose without flooding the terminal.
 REJECTED_SHOWN = 3
+
+
+class NoRedirects(HTTPRedirectHandler):
+    """A redirect would carry the bearer header to another host; refuse it so the https-only rule holds."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None  # urllib then raises the 3xx as an HTTPError
+
+
+_OPENER = build_opener(NoRedirects)
+
+
+def urlopen(request, timeout=None):
+    return _OPENER.open(request, timeout=timeout)
 
 
 class AppError(Exception):
@@ -31,6 +46,16 @@ def validate_app_url(app_url: str) -> str:
     if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname == PLAINTEXT_HOST):
         raise AppError(f"refusing {app_url!r}: the Import token must travel over https (http only for {PLAINTEXT_HOST})")
     return app_url.rstrip("/")
+
+
+@contextmanager
+def expect_shape(path: str):
+    """Turn a reply of the wrong shape (missing key, wrong type) into an AppError."""
+    try:
+        yield
+    except (KeyError, TypeError) as exc:
+        log.error("app reply for %s has an unexpected shape: %r", path, exc)
+        raise AppError(f"the App answered {path} with an unexpected shape: {exc!r}") from exc
 
 
 class AppClient:
@@ -61,19 +86,23 @@ class AppClient:
             raise AppError(f"the App could not be read at {path}: {exc!r}") from exc
 
     def fetch_categories(self) -> list[str]:
-        return self.get_json("/api/categories/")["categories"]
+        with expect_shape("/api/categories/"):
+            return self.get_json("/api/categories/")["categories"]
 
     def fetch_known_ids(self) -> list[str]:
         """Known and parked ids, following the `next` cursor until it is null."""
         ids, cursor = [], ""
         while cursor is not None:
-            page = self.get_json(f"/api/known-ids/?after={quote(cursor)}")
-            ids += page["ids"]
-            cursor = page["next"]
+            with expect_shape("/api/known-ids/"):
+                page = self.get_json(f"/api/known-ids/?after={quote(cursor)}")
+                ids += page["ids"]
+                cursor = page["next"]
         return ids
 
     def upload(self, videos: list[dict], parked: list[dict]) -> None:
         """Send one batch; raises AppError if the App rejects any row, so the run stops."""
         answer = self.call("/api/videos/", {"videos": videos, "parked": parked})
-        if answer["rejected"]:
-            raise AppError(f"the App rejected rows: {answer['rejected'][:REJECTED_SHOWN]}")
+        with expect_shape("/api/videos/"):
+            rejected = answer["rejected"]
+            if rejected:
+                raise AppError(f"the App rejected rows: {rejected[:REJECTED_SHOWN]}")
