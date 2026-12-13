@@ -1,9 +1,16 @@
 """Token-protected API for the Import job."""
+import json
+import logging
 from functools import wraps
 
+from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 
-from catalog.models import Category, ImportToken
+from catalog.models import Category, ImportToken, ParkedVideo, Video
+
+logger = logging.getLogger(__name__)
 
 BEARER_PREFIX = "Bearer "
 # HTTP "Unauthorized": the status the Import job treats as "stop and create a new token".
@@ -27,3 +34,86 @@ def require_import_token(view):
 @require_import_token
 def categories(request):
     return JsonResponse({"categories": list(Category.objects.values_list("name", flat=True))})
+
+
+MAX_ROWS_PER_UPLOAD = 50  # per list, so one call stays a short database transaction
+VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points")
+PARKED_FIELDS = ("error_code", "attempts")
+HTTP_BAD_REQUEST = 400
+HTTP_METHOD_NOT_ALLOWED = 405
+
+
+def _error(message, status):
+    return JsonResponse({"error": message}, status=status)
+
+
+def _fields(row, names):
+    return {name: row[name] for name in names if name in row}
+
+
+def _store_video(row):
+    """Save one Video row; a youtube_id already stored counts as success. Raises ValidationError."""
+    if Video.objects.filter(youtube_id=row.get("youtube_id")).exists():
+        return
+    category = Category.objects.filter(name=row.get("category")).first()
+    if category is None:
+        raise ValidationError(f"unknown category: {row.get('category')!r}")
+    video = Video(youtube_id=row.get("youtube_id"), category=category, **_fields(row, VIDEO_FIELDS))
+    video.full_clean(validate_unique=False)
+    video.save()
+
+
+def _store_parked(row):
+    """Save one ParkedVideo row; an already parked id is kept as is. Raises ValidationError."""
+    parked = ParkedVideo(youtube_id=row.get("youtube_id"), **_fields(row, PARKED_FIELDS))
+    parked.full_clean(validate_unique=False)
+    ParkedVideo.objects.get_or_create(
+        youtube_id=parked.youtube_id,
+        defaults={"error_code": parked.error_code, "attempts": parked.attempts},
+    )
+
+
+def _store_rows(rows, store):
+    """Run store on each row; returns the accepted ids and the rejected {youtube_id, reason} list."""
+    accepted, rejected = [], []
+    for row in rows:
+        try:
+            store(row)
+            accepted.append(row["youtube_id"])
+        except (ValidationError, KeyError, TypeError, ValueError) as error:
+            logger.warning("upload row rejected: %r (%s)", row.get("youtube_id"), error)
+            rejected.append({"youtube_id": row.get("youtube_id"), "reason": str(error)})
+    return accepted, rejected
+
+
+def _parse_upload(request):
+    """Returns (videos, parked) lists from the request body, or None when the shape is wrong."""
+    try:
+        body = json.loads(request.body)
+    except ValueError:
+        logger.warning("upload body is not JSON")
+        return None
+    if not isinstance(body, dict):
+        return None
+    lists = (body.get("videos", []), body.get("parked", []))
+    for rows in lists:
+        if not isinstance(rows, list) or len(rows) > MAX_ROWS_PER_UPLOAD:
+            return None
+        if not all(isinstance(row, dict) for row in rows):
+            return None
+    return lists
+
+
+@csrf_exempt
+@require_import_token
+def upload_videos(request):
+    if request.method != "POST":
+        return _error("POST only", HTTP_METHOD_NOT_ALLOWED)
+    parsed = _parse_upload(request)
+    if parsed is None:
+        return _error(f"body must be JSON with videos and parked lists of at most {MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
+    videos, parked = parsed
+    with transaction.atomic():
+        done_videos, bad_videos = _store_rows(videos, _store_video)
+        done_parked, bad_parked = _store_rows(parked, _store_parked)
+    return JsonResponse({"accepted": done_videos + done_parked, "rejected": bad_videos + bad_parked})
