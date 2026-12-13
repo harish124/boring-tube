@@ -44,7 +44,8 @@ def refresh_all(client: AppClient) -> None:
         try:
             log.debug("trying: found = youtube.fetch_details(batch)")
             found = youtube.fetch_details(batch)
-        except youtube.YouTubeNotConfigured:
+        except youtube.YouTubeNotConfigured as exc:
+            log.error("refresh stopped: %s", exc)
             raise  # a missing key fails every batch the same way: stop now
         except youtube.YouTubeError as exc:
             log.error("refresh batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)
