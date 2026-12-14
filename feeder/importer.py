@@ -1,7 +1,7 @@
 """Import Hacker News stories that link to YouTube: check, label and upload them to the App in batches."""
 import logging
-from enum import Enum
-
+from contract import upload
+from contract.upload import FeederParkReason
 from feeder import claude_cli, hn_state, labelling, youtube
 from feeder.app_client import AppClient
 
@@ -10,30 +10,21 @@ NO_COUNT = 0
 log = logging.getLogger("feeder.importer")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
-# Three skips: one can be a fluke of the model, three means this title will not get a label.
-MAX_LABEL_SKIPS = 3
-
-
-class ErrorCode(str, Enum):
-    """Mirrors the App's ParkedVideo.ErrorCode: the Feeder has no Django, so it cannot import it."""
-    TOO_SHORT = "TOO_SHORT"
-    UNAVAILABLE = "UNAVAILABLE"
-    LABEL_SKIPPED = "LABEL_SKIPPED"
 
 
 class ImportBatchFailed(Exception):
     """YouTube or the Claude CLI failed for one batch; its ids retry next run."""
 
 
-def skip_reason(details: youtube.VideoDetails | None) -> ErrorCode | None:
+def skip_reason(details: youtube.VideoDetails | None) -> FeederParkReason | None:
     """Why a checked video must not be imported, or None if it qualifies."""
     if details is None:
-        return ErrorCode.UNAVAILABLE
+        return FeederParkReason.UNAVAILABLE
     if details.duration_seconds < MIN_DURATION_SECONDS:
-        return ErrorCode.TOO_SHORT
+        return FeederParkReason.TOO_SHORT
     if not details.embeddable:
         log.debug("video %s cannot be embedded, parking as unavailable", details.title)
-        return ErrorCode.UNAVAILABLE
+        return FeederParkReason.UNAVAILABLE
     log.debug("video qualifies: %s", details.title)
     return None
 
@@ -53,33 +44,25 @@ def fresh_ids(posts: dict[str, tuple[int, str]], known_ids: set[str]) -> list[st
     return [video_id for video_id in posts if video_id not in known_ids]
 
 
-def build_video_row(video_id: str, details: youtube.VideoDetails, category: str, points: int | None) -> dict:
-    row = {"youtube_id": video_id, "category": category, "title": details.title,
-           "description": details.description, "duration_seconds": details.duration_seconds,
-           "views": details.views, "likes": details.likes, "uploaded_at": details.uploaded_at.isoformat()}
-    # Left out when unknown, so an upload that lands on a stored row never wipes its points.
-    return row if points is None else {**row, "hn_points": points}
-
-
 def check_batch(batch: list[str], found: dict) -> tuple[list[str], list[dict]]:
     """(ids that passed, parked rows for the ids YouTube rejects)."""
     passed, parked = [], []
     for video_id in batch:
         reason = skip_reason(found.get(video_id))
         if reason:
-            parked.append({"youtube_id": video_id, "error_code": reason, "attempts": 1})
+            parked.append(upload.parked_row(video_id, reason, 1))
         else:
             passed.append(video_id)
     return passed, parked
 
 
 def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
-    """Add one skip per id; ids that reach MAX_LABEL_SKIPS come back as parked rows to upload."""
+    """Add one skip per id; ids that reach upload.MAX_LABEL_SKIPS come back as parked rows to upload."""
     parked = []
     for video_id in video_ids:
         counts[video_id] = counts.get(video_id, NO_COUNT) + 1
-        if counts[video_id] >= MAX_LABEL_SKIPS:
-            parked.append({"youtube_id": video_id, "error_code": ErrorCode.LABEL_SKIPPED, "attempts": counts[video_id]})
+        if counts[video_id] >= upload.MAX_LABEL_SKIPS:
+            parked.append(upload.parked_row(video_id, FeederParkReason.LABELLING_FAILED, counts[video_id]))
     return parked
 
 
@@ -90,7 +73,7 @@ def label_and_build(passed: list[str], found: dict, posts: dict, categories: lis
     labels, failed = labelling.label_all(items, categories)
     # A failed call is not an answer: only ids from answered batches can be skips.
     parked = count_skips([video_id for video_id in passed if video_id not in labels and video_id not in failed], counts)
-    rows = [build_video_row(video_id, found[video_id], labels[video_id], posts[video_id][0])
+    rows = [upload.new_video_row(video_id, labels[video_id], found[video_id], posts[video_id][0])
             for video_id in passed if video_id in labels]
     return rows, parked, bool(failed)
 

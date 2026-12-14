@@ -9,8 +9,8 @@ log = logging.getLogger(__name__)
 
 @admin.register(ParkedVideo)
 class ParkedVideoAdmin(admin.ModelAdmin):
-    list_display = ("youtube_id", "error_code", "attempts")
-    list_filter = ("error_code",)
+    list_display = ("youtube_id", "reason", "attempts")
+    list_filter = ("reason",)
     search_fields = ("youtube_id",)
 
 

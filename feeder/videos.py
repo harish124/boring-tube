@@ -1,7 +1,8 @@
 """The Feeder's two YouTube chores for stored videos: add one from a link, and refresh them all."""
 import logging
 
-from feeder import importer, youtube
+from contract import upload
+from feeder import youtube
 from feeder.app_client import AppClient, AppError
 
 log = logging.getLogger("feeder.videos")
@@ -21,17 +22,15 @@ def add_video(client: AppClient, link: str, category: str) -> None:
         raise AppError("that is not a public YouTube video")
     if not details.embeddable:
         raise AppError("that video cannot be embedded, so it cannot be added")
-    client.upload([importer.build_video_row(video_id, details, category, None)], [])
+    client.upload([upload.new_video_row(video_id, category, details, None)], [])
     print(f"Added {video_id}: {details.title}")
 
 
 def refresh_row(video_id: str, details: youtube.VideoDetails | None) -> dict:
     """An update row: the new details, or only the unavailable flag when YouTube no longer serves the video."""
     if details is None or not details.embeddable:
-        return {"youtube_id": video_id, "unavailable": True}
-    row = importer.build_video_row(video_id, details, "", None)
-    del row["category"]  # the owner's refiling stays as it is
-    return {**row, "unavailable": False}
+        return upload.unavailable_row(video_id)
+    return upload.refresh_row(video_id, details)
 
 
 def refresh_all(client: AppClient) -> None:

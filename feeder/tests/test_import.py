@@ -146,7 +146,7 @@ class ImportJobTests(unittest.TestCase):
     def test_youtube_rejections_are_uploaded_as_parked_with_one_attempt(self):
         self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb"), story("ccccccccccc")],
                 [item("aaaaaaaaaaa", duration="PT30S"), item("bbbbbbbbbbb", embeddable=False)])
-        self.assertEqual(sorted((row["youtube_id"], row["error_code"], row["attempts"]) for row in self.app.parked()),
+        self.assertEqual(sorted((row["youtube_id"], row["reason"], row["attempts"]) for row in self.app.parked()),
                          [("aaaaaaaaaaa", "TOO_SHORT", 1), ("bbbbbbbbbbb", "UNAVAILABLE", 1),
                           ("ccccccccccc", "UNAVAILABLE", 1)])
         self.assertEqual(self.app.videos(), [])
@@ -157,7 +157,7 @@ class ImportJobTests(unittest.TestCase):
             self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
             self.assertEqual(self.app.parked(), [])
         self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
-        self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "error_code": "LABEL_SKIPPED", "attempts": 3}])
+        self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "reason": "LABELLING_FAILED", "attempts": 3}])
 
     def test_failed_label_call_still_uploads_parked_and_labelled_rows_and_ends_non_zero(self):
         base = FakeClaude()

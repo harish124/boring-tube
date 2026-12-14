@@ -2,7 +2,7 @@
 import json
 import subprocess
 
-MISCELLANEOUS = "Miscellaneous"
+from contract.upload import MISCELLANEOUS
 
 
 class FakeClaude:

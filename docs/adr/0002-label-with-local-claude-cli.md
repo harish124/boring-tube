@@ -17,7 +17,7 @@
 ## Decision
 - **We will:** run `LABEL_CLI` (default `claude`) with `--model $LABEL_MODEL`, `--json-schema` and `--output-format json`, 50 titles per call, one call at a time. The schema restricts `category` to existing **Category** names.
 - **Failures:** a failed call is retried 3 times with exponential waits (2s, 4s, 8s). A usage-limit error stops the run.
-- **Parking:** a video the answer skips 3 times, or that YouTube rejects, gets an `error_code` row and is never sent again. Deleting the row in Django admin un-parks it.
+- **Parking:** a video the answer skips 3 times, or that YouTube rejects, gets an `reason` row and is never sent again. Deleting the row in Django admin un-parks it.
 - **Invariant:** **Labelling** never creates a **Category**, and a **Video** is stored only with a valid label.
 
 ## Consequences

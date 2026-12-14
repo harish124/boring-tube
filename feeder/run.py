@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Mapping, Sequence
 
+from contract.upload import MISCELLANEOUS
 from feeder import claude_cli, hacker_news, hn_state, importer, videos, youtube
 from feeder.app_client import AppClient, AppError
 
@@ -15,7 +16,6 @@ APP_URL_ENV = "IMPORT_APP_URL"
 TOKEN_ENV = "IMPORT_TOKEN"
 EXIT_OK = 0
 EXIT_FAILED = 1
-MISCELLANEOUS = "Miscellaneous"
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
