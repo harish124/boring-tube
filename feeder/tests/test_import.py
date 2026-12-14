@@ -11,7 +11,7 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
-from feeder import hn_state, run
+from feeder import run, run_history
 from feeder.tests.fake_claude import FakeClaude
 
 APP = "https://boring.example.com"
@@ -180,7 +180,7 @@ class ImportJobTests(unittest.TestCase):
         self.assertEqual([row["youtube_id"] for row in self.app.parked()], [ids[0]])
         self.assertEqual([row["youtube_id"] for row in self.app.videos()], ids[1:3])
         self.assertIsNone(self.checkpoint())
-        self.assertEqual(hn_state.read_skip_counts(), {})
+        self.assertEqual(run_history.FeederRunHistory().skip_counts(), {})
 
     def test_failed_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
         code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=500))
@@ -206,7 +206,7 @@ class ImportJobTests(unittest.TestCase):
         self.assertTrue(all(len(body["videos"]) <= BATCH_LIMIT for body in self.app.uploads))
 
     def test_incremental_reads_since_the_checkpoint_and_full_leaves_it_alone(self):
-        hn_state.write_last_run(STORY_TIME + hn_state.OVERLAP_SECONDS + 10)
+        run_history.FeederRunHistory().commit(STORY_TIME + run_history.OVERLAP_SECONDS + 10, full=False)
         self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb", created=STORY_TIME + 20)],
                 [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")], None, "--incremental")
         self.assertEqual([row["youtube_id"] for row in self.app.videos()], ["bbbbbbbbbbb"])

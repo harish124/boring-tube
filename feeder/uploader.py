@@ -3,7 +3,8 @@ import logging
 from dataclasses import dataclass
 from contract import upload
 from contract.upload import FeederParkReason
-from feeder import claude_cli, hn_state, labelling, youtube
+from feeder import claude_cli, labelling, youtube
+from feeder.run_history import FeederRunHistory
 from feeder.app_client import AppClient
 
 # A video never skipped before has no entry in the skip counts.
@@ -105,12 +106,12 @@ class UploadReport:
     failed_batches: list[int]
 
 
-def upload_new_videos(client: AppClient, stories: list[tuple[str, int, str]], categories: list[str],
+def upload_new_videos(client: AppClient, history: FeederRunHistory, stories: list[tuple[str, int, str]], categories: list[str],
                       known_ids: set[str]) -> UploadReport:
     """Check, label and upload the videos in stories that the App does not hold, batch by batch."""
     posts = _select_top_posts(stories)
     ids = _fresh_ids(posts, known_ids)
-    counts, failed, uploaded, parked_total = hn_state.read_skip_counts(), [], 0, 0
+    counts, failed, uploaded, parked_total = history.skip_counts(), [], 0, 0
     step = youtube.MAX_IDS_PER_CALL
     for number, offset in enumerate(range(0, len(ids), step), start=1):
         try:
@@ -122,7 +123,7 @@ def upload_new_videos(client: AppClient, stories: list[tuple[str, int, str]], ca
             continue
         client.upload(rows, parked)  # an AppError stops the run before counts or checkpoint move
         uploaded, parked_total = uploaded + len(rows), parked_total + len(parked)
-        hn_state.write_skip_counts(counts)
+        history.save_skip_counts(counts)
         if label_failed:  # the good rows are uploaded; only the failed ids wait for the next run
             log.error("import batch %d had failed label calls, those ids retry next run", number)
             failed.append(number)

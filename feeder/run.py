@@ -7,8 +7,9 @@ import time
 from collections.abc import Mapping, Sequence
 
 from contract.upload import MISCELLANEOUS
-from feeder import claude_cli, hacker_news, hn_state, uploader, videos, youtube
+from feeder import claude_cli, hacker_news, run_history, uploader, videos, youtube
 from feeder.app_client import AppClient, AppError
+from feeder.run_history import FeederRunHistory
 
 log = logging.getLogger(__name__)
 
@@ -32,27 +33,25 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return args
 
 
-def fetch_stories(args: argparse.Namespace) -> tuple[list[tuple[str, int, str]], list[str]]:
+def fetch_stories(args: argparse.Namespace, history: FeederRunHistory) -> tuple[list[tuple[str, int, str]], list[str]]:
     if args.full:
         return hacker_news.fetch_all_stories()
-    last_run = hn_state.read_last_run() if args.incremental else None
-    return hacker_news.fetch_stories(None if last_run is None else last_run - hn_state.OVERLAP_SECONDS)
+    return hacker_news.fetch_stories(history.since(args.incremental))
 
 
 def run_import(client: AppClient, args: argparse.Namespace) -> None:
     """Raises AppError, HackerNewsError or a Claude error to stop the run; the checkpoint moves only on success."""
-    started = int(time.time())
+    started, history = int(time.time()), FeederRunHistory()
     categories, known_ids = client.fetch_categories(), client.fetch_known_ids()
     print(f"App has {len(categories)} categories and {len(known_ids)} known ids.")
     if MISCELLANEOUS not in categories:
         raise AppError(f"the App has no {MISCELLANEOUS} Category; restore it before importing")
-    stories, failed_pages = fetch_stories(args)
-    report = uploader.upload_new_videos(client, stories, categories, set(known_ids))
+    stories, failed_pages = fetch_stories(args, history)
+    report = uploader.upload_new_videos(client, history, stories, categories, set(known_ids))
     print(f"Found {report.found} videos, {report.new} new.")
     if report.failed_batches or failed_pages:
         raise AppError(f"failed hacker news pages {failed_pages}, import batches {report.failed_batches}")
-    if not args.full:  # a full run is not an incremental checkpoint
-        hn_state.write_last_run(started)
+    history.commit(started, args.full)
 
 
 def run_command(client: AppClient, args: argparse.Namespace) -> None:
@@ -72,7 +71,7 @@ def main(environ: Mapping[str, str] = os.environ, argv: Sequence[str] = ()) -> i
         if missing:
             raise AppError(f"set {' and '.join(missing)} before running the Feeder")
         run_command(AppClient(environ[APP_URL_ENV], environ[TOKEN_ENV]), args)
-    except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError, hn_state.SkipCountsError) as exc:
+    except (AppError, hacker_news.HackerNewsError, youtube.YouTubeError, claude_cli.CliError, run_history.SkipCountsError) as exc:
         log.error("feeder stopped: %s", exc)
         print(f"Feeder stopped: {exc}", file=sys.stderr)
         return EXIT_FAILED

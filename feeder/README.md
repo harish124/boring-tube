@@ -66,7 +66,8 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 |---|---|
 | `run.py` | Argument parsing and the four modes |
 | `app_client.py` | HTTPS calls to the App; refuses redirects and non-https |
-| `hacker_news.py`, `hn_state.py` | Story fetch and the checkpoint file |
+| `hacker_news.py` | Story fetch |
+| `run_history.py` | Last-run time and per-video skip counts |
 | `youtube.py` | `videos.list` client |
 | `labelling.py`, `claude_cli.py` | Category choice through the Claude CLI |
 | `uploader.py` | Check, label and upload new videos in batches |

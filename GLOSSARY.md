@@ -32,6 +32,10 @@ _Avoid_: Server, backend, site
 The separate program on the owner's Mac that finds new **Videos** on Hacker News, runs **Labelling** and uploads the results to the **App**. Run by hand until **launchd** is set up.
 _Avoid_: Import job, Importer, script, pipeline, cron
 
+**Run history**:
+What the **Feeder** remembers between runs: when the last run succeeded, and how many times **Labelling** has failed for each video. Kept on the owner's Mac; the **App** never sees it.
+_Avoid_: Checkpoint, state
+
 **Upload contract**:
 The agreement between the **Feeder** and the **App** on what an upload may contain: which fields a **Video** row carries, how many rows one upload holds, and how many failed **Labelling** attempts before a video is set aside. Defined once; both sides follow it.
 _Avoid_: Schema, API spec, protocol
