@@ -40,7 +40,7 @@ def fetch_stories(args: argparse.Namespace, history: FeederRunHistory) -> tuple[
 
 
 def run_import(client: AppClient, args: argparse.Namespace) -> None:
-    """Raises AppError, HackerNewsError or a Claude error to stop the run; the checkpoint moves only on success."""
+    """Raises AppError, HackerNewsError or a Claude error to stop the run; the last-run time moves only on success."""
     started, history = int(time.time()), FeederRunHistory()
     categories, known_ids = client.fetch_categories(), client.fetch_known_ids()
     print(f"App has {len(categories)} categories and {len(known_ids)} known ids.")

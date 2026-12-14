@@ -46,8 +46,8 @@ python -m feeder --refresh                                  # views, likes, deta
 
 | Command | What | Notes |
 |---|---|---|
-| `--incremental` | New stories only | Moves the checkpoint only after every upload succeeds |
-| `--full` | Whole history | Never moves the checkpoint |
+| `--incremental` | New stories only | Moves the last-run time only after every upload succeeds |
+| `--full` | Whole history | Never moves the last-run time |
 | `--add LINK --category NAME` | Adds one video | Needs both flags. The Category must exist; a link already stored is refused. Replaces the admin add form |
 | `--refresh` | Updates every stored video | Run at least every 30 days (YouTube's limit on keeping stored data). Never changes `hidden` |
 

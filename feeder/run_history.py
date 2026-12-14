@@ -6,8 +6,10 @@ from pathlib import Path
 
 log = logging.getLogger(__name__)
 
-STATE_FILE_ENV = "HN_IMPORT_STATE_FILE"
-DEFAULT_STATE_FILE = "hn_last_run"
+# The names are what the owner's setup already uses: renaming them would make the Feeder forget its last run and counts.
+LAST_RUN_FILE_ENV = "HN_IMPORT_STATE_FILE"
+DEFAULT_LAST_RUN_FILE = "hn_last_run"
+SKIP_COUNTS_FILE = "per_video_skip_counts.json"
 # A story can cross the points floor days after posting; re-reading a day is cheap as dedupe drops repeats.
 OVERLAP_SECONDS = 86_400
 
@@ -24,7 +26,7 @@ def is_skip_count_mapping_valid(value) -> bool:
 
 
 def write_atomically(path: Path, text: str) -> None:
-    """Write beside the file, then rename, so a crash never leaves a half-written state file."""
+    """Write beside the file, then rename, so a crash never leaves a half-written file."""
     tmp_file = path.with_name(path.name + ".tmp")
     tmp_file.write_text(text)
     os.replace(tmp_file, path)
@@ -32,12 +34,12 @@ def write_atomically(path: Path, text: str) -> None:
 
 class FeederRunHistory:
     """Skip counts save after every batch, the last-run time only on success; a crash between re-reads the same stories.
-    Uploaded videos are then dropped as known, but one that failed labelling is counted again and may park a run early."""
+    Uploaded videos are then dropped as known, but one that failed labelling is counted again and its video may be parked one run early."""
 
     def __init__(self, last_run_path: Path | None = None):
-        self.last_run_path = last_run_path or Path(os.environ.get(STATE_FILE_ENV) or DEFAULT_STATE_FILE)
-        # LABELLING_FAILED attempts live in a local file beside the checkpoint: the App only learns an id once it is finally parked.
-        self.skip_counts_path = self.last_run_path.with_name("per_video_skip_counts.json")
+        self.last_run_path = last_run_path or Path(os.environ.get(LAST_RUN_FILE_ENV) or DEFAULT_LAST_RUN_FILE)
+        # LABELLING_FAILED attempts live in a local file beside the last-run file: the App only learns an id once it is finally parked.
+        self.skip_counts_path = self.last_run_path.with_name(SKIP_COUNTS_FILE)
 
     def since(self, incremental: bool) -> int | None:
         """Where to start reading Hacker News, overlap included; None means read everything."""
@@ -45,7 +47,7 @@ class FeederRunHistory:
         return None if last_run is None else last_run - OVERLAP_SECONDS
 
     def commit(self, started: int, full: bool) -> None:
-        """Record a successful run; a full run is not an incremental checkpoint."""
+        """Record a successful run; a full run is not an incremental last-run time."""
         if not full:
             write_atomically(self.last_run_path, str(started))
 

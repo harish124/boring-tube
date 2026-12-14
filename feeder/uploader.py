@@ -121,7 +121,7 @@ def upload_new_videos(client: AppClient, history: FeederRunHistory, stories: lis
             log.error("import batch %d failed, retries next run: %s", number, exc)
             failed.append(number)
             continue
-        client.upload(rows, parked)  # an AppError stops the run before counts or checkpoint move
+        client.upload(rows, parked)  # an AppError stops the run before counts or the last-run time move
         uploaded, parked_total = uploaded + len(rows), parked_total + len(parked)
         history.save_skip_counts(counts)
         if label_failed:  # the good rows are uploaded; only the failed ids wait for the next run

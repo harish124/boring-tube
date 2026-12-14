@@ -122,7 +122,7 @@ class ImportJobTests(unittest.TestCase):
             code = run.main(environ, list(flags))
         return code, out.getvalue(), err.getvalue()
 
-    def checkpoint(self):
+    def last_run(self):
         if not os.path.exists(self.state_file):
             return None
         with open(self.state_file) as handle:
@@ -133,14 +133,14 @@ class ImportJobTests(unittest.TestCase):
                             FakeApp(known=["bbbbbbbbbbb"]), claude=FakeClaude({"aaaaaaaaaaa": "Music"}))
         self.assertIn("Found 2 videos, 1 new.", out)
 
-    def test_uploads_labelled_video_with_stored_fields_and_moves_checkpoint(self):
+    def test_uploads_labelled_video_with_stored_fields_and_moves_last_run(self):
         code, _, _ = self.go([story("aaaaaaaaaaa", points=80)], [item("aaaaaaaaaaa")],
                              claude=FakeClaude({"aaaaaaaaaaa": "Music"}))
         self.assertEqual(code, 0)
         self.assertEqual(self.app.videos(), [{
             "youtube_id": "aaaaaaaaaaa", "category": "Music", "title": "T aaaaaaaaaaa", "description": "D",
             "duration_seconds": 3723, "views": 1000, "likes": 10, "uploaded_at": "2020-01-02", "hn_points": 80}])
-        self.assertEqual(self.checkpoint(), NOW)
+        self.assertEqual(self.last_run(), NOW)
 
     def test_ids_the_app_already_knows_are_not_sent_to_youtube_or_claude(self):
         self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb")], [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")],
@@ -179,25 +179,37 @@ class ImportJobTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertEqual([row["youtube_id"] for row in self.app.parked()], [ids[0]])
         self.assertEqual([row["youtube_id"] for row in self.app.videos()], ids[1:3])
-        self.assertIsNone(self.checkpoint())
+        self.assertIsNone(self.last_run())
         self.assertEqual(run_history.FeederRunHistory().skip_counts(), {})
 
-    def test_failed_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
+    def test_failed_upload_stops_with_non_zero_exit_and_keeps_last_run(self):
         code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=500))
         self.assertNotEqual(code, 0)
         self.assertIn("500", err)
-        self.assertIsNone(self.checkpoint())
+        self.assertIsNone(self.last_run())
 
-    def test_unauthorized_upload_stops_with_non_zero_exit_and_keeps_checkpoint(self):
+    def test_unauthorized_upload_stops_with_non_zero_exit_and_keeps_last_run(self):
         code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=401))
         self.assertNotEqual(code, 0)
         self.assertIn("401", err)
-        self.assertIsNone(self.checkpoint())
+        self.assertIsNone(self.last_run())
 
-    def test_rejected_rows_stop_the_run_and_keep_checkpoint(self):
+    def test_rejected_rows_stop_the_run_and_keep_last_run(self):
         code, _, _ = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(reject=True))
         self.assertNotEqual(code, 0)
-        self.assertIsNone(self.checkpoint())
+        self.assertIsNone(self.last_run())
+
+    def test_rerun_after_crash_between_upload_and_saving_counts_uploads_nothing_twice(self):
+        one = "aaaaaaaaaaa"
+        with mock.patch.object(run_history.FeederRunHistory, "save_skip_counts", side_effect=RuntimeError("crash")):
+            with self.assertRaises(RuntimeError):
+                self.go([story(one)], [item(one)], None, claude=FakeClaude({one: "Music"}))
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], [one])
+        self.assertIsNone(self.last_run())
+        code, _, _ = self.go([story(one)], [item(one)], FakeApp(known=[one]), claude=FakeClaude({one: "Music"}))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.app.videos(), [])
+        self.assertEqual(self.last_run(), NOW)
 
     def test_uploads_are_split_into_batches_of_at_most_fifty_rows(self):
         ids = [vid(number) for number in range(MANY_VIDEOS)]
@@ -205,15 +217,15 @@ class ImportJobTests(unittest.TestCase):
         self.assertEqual(len(self.app.videos()), MANY_VIDEOS)
         self.assertTrue(all(len(body["videos"]) <= BATCH_LIMIT for body in self.app.uploads))
 
-    def test_incremental_reads_since_the_checkpoint_and_full_leaves_it_alone(self):
+    def test_incremental_reads_since_the_last_run_and_full_leaves_it_alone(self):
         run_history.FeederRunHistory().commit(STORY_TIME + run_history.OVERLAP_SECONDS + 10, full=False)
         self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb", created=STORY_TIME + 20)],
                 [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")], None, "--incremental")
         self.assertEqual([row["youtube_id"] for row in self.app.videos()], ["bbbbbbbbbbb"])
-        self.assertEqual(self.checkpoint(), NOW)
+        self.assertEqual(self.last_run(), NOW)
         os.remove(self.state_file)
         self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], None, "--full")
-        self.assertIsNone(self.checkpoint())
+        self.assertIsNone(self.last_run())
 
 
 if __name__ == "__main__":
