@@ -50,20 +50,20 @@ class UploadContractTests(TestCase):
         self.assertTrue(Video.objects.get().unavailable)
 
     def test_parked_row_is_stored(self):
-        self.assertEqual(self.post(parked=[upload.parked_row(PARKED_ID, upload.ErrorCode.TOO_SHORT, 1)])["rejected"], [])
-        self.assertEqual(ParkedVideo.objects.get().error_code, "TOO_SHORT")
+        self.assertEqual(self.post(parked=[upload.parked_row(PARKED_ID, upload.FeederParkReason.TOO_SHORT, 1)])["rejected"], [])
+        self.assertEqual(ParkedVideo.objects.get().reason, "TOO_SHORT")
 
     def test_label_skipped_id_hides_from_known_ids_only_at_the_contract_limit(self):
         def known():
             return self.client.get(KNOWN_IDS_URL, **self.auth).json()["ids"]
 
-        below = upload.parked_row(PARKED_ID, upload.ErrorCode.LABELLING_FAILED, upload.MAX_LABEL_SKIPS - 1)
+        below = upload.parked_row(PARKED_ID, upload.FeederParkReason.LABELLING_FAILED, upload.MAX_LABEL_SKIPS - 1)
         self.post(parked=[below])
         self.assertEqual(known(), [])
         ParkedVideo.objects.update(attempts=upload.MAX_LABEL_SKIPS)
         self.assertEqual(known(), [PARKED_ID])
 
     def test_upload_over_the_row_cap_is_refused(self):
-        rows = [upload.parked_row(f"pk{n:09d}", upload.ErrorCode.TOO_SHORT, 1) for n in range(upload.MAX_ROWS_PER_UPLOAD + 1)]
+        rows = [upload.parked_row(f"pk{n:09d}", upload.FeederParkReason.TOO_SHORT, 1) for n in range(upload.MAX_ROWS_PER_UPLOAD + 1)]
         body = json.dumps({"parked": rows})
         self.assertEqual(self.client.post(UPLOAD_URL, body, content_type="application/json", **self.auth).status_code, 400)

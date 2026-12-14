@@ -11,12 +11,12 @@ MAX_LABEL_SKIPS = 3
 VIDEO_FIELDS = ("title", "description", "duration_seconds", "views", "likes", "uploaded_at", "hn_points")
 # A refresh may also flag a Video YouTube no longer serves; a new Video always starts available.
 UPDATE_FIELDS = VIDEO_FIELDS + ("unavailable",)
-PARKED_FIELDS = ("error_code", "attempts")
+PARKED_FIELDS = ("reason", "attempts")
 _DETAIL_FIELDS = ("title", "description", "duration_seconds", "views", "likes")
 
 
-# Django-free twin of ParkedVideo.ErrorCode, which is now built from this one.
-class ErrorCode(str, Enum):
+# Django-free twin of ParkedVideo.Reason, which is now built from this one.
+class FeederParkReason(str, Enum):
     TOO_SHORT = "TOO_SHORT"
     UNAVAILABLE = "UNAVAILABLE"
     LABELLING_FAILED = "LABELLING_FAILED"
@@ -42,8 +42,8 @@ def unavailable_row(youtube_id: str) -> dict:
     return {"youtube_id": youtube_id, "unavailable": True}
 
 
-def parked_row(youtube_id: str, error_code: ErrorCode, attempts: int) -> dict:
-    return {"youtube_id": youtube_id, "error_code": ErrorCode(error_code).value, "attempts": attempts}
+def parked_row(youtube_id: str, reason: FeederParkReason, attempts: int) -> dict:
+    return {"youtube_id": youtube_id, "reason": FeederParkReason(reason).value, "attempts": attempts}
 
 
 def _present(row: dict, names: tuple[str, ...]) -> dict:

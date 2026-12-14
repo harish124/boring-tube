@@ -47,7 +47,7 @@ def known_ids(request):
     after = request.GET.get("after", "")
     # A LABELLING_FAILED row below the attempt limit is not final: the job may still retry that id.
     final_parked = ParkedVideo.objects.exclude(
-        error_code=ParkedVideo.ErrorCode.LABELLING_FAILED, attempts__lt=upload.MAX_LABEL_SKIPS)
+        reason=ParkedVideo.Reason.LABELLING_FAILED, attempts__lt=upload.MAX_LABEL_SKIPS)
     known, parked = (
         queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
         for queryset in (Video.objects, final_parked)
@@ -106,11 +106,11 @@ def _store_parked(row):
     parked.full_clean(validate_unique=False)
     row, created = ParkedVideo.objects.get_or_create(
         youtube_id=parked.youtube_id,
-        defaults={"error_code": parked.error_code, "attempts": parked.attempts},
+        defaults={"reason": parked.reason, "attempts": parked.attempts},
     )
-    stale = row.error_code == ParkedVideo.ErrorCode.LABELLING_FAILED
-    if not created and stale and parked.error_code != ParkedVideo.ErrorCode.LABELLING_FAILED:
-        row.error_code, row.attempts = parked.error_code, parked.attempts
+    stale = row.reason == ParkedVideo.Reason.LABELLING_FAILED
+    if not created and stale and parked.reason != ParkedVideo.Reason.LABELLING_FAILED:
+        row.reason, row.attempts = parked.reason, parked.attempts
         row.save()
 
 

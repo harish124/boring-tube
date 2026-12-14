@@ -7,7 +7,7 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
-from contract.upload import MISCELLANEOUS, ErrorCode  # Miscellaneous: built in by migration 0003, never deleted
+from contract.upload import MISCELLANEOUS, FeederParkReason  # Miscellaneous: built in by migration 0003, never deleted
 
 
 class Category(models.Model):
@@ -55,14 +55,14 @@ class ParkedVideo(models.Model):
     """A YouTube id the importer set aside; later runs skip it. Deleting the row lets it be retried."""
 
     # The Upload contract owns the codes; Django choices are built from them.
-    ErrorCode = models.TextChoices("ErrorCode", [(code.value, code.value) for code in ErrorCode])
+    Reason = models.TextChoices("Reason", [(code.value, code.value) for code in FeederParkReason])
 
     youtube_id = models.CharField(max_length=20, unique=True)
-    error_code = models.CharField(max_length=20, choices=ErrorCode)
+    reason = models.CharField(max_length=20, choices=Reason)
     attempts = models.PositiveIntegerField(default=1)
 
     def __str__(self):
-        return f"{self.youtube_id} ({self.error_code})"
+        return f"{self.youtube_id} ({self.reason})"
 
 
 # An Import token works for one day, so a leaked token stops working soon (spec #29).

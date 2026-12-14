@@ -1,7 +1,7 @@
 """Import Hacker News stories that link to YouTube: check, label and upload them to the App in batches."""
 import logging
 from contract import upload
-from contract.upload import ErrorCode
+from contract.upload import FeederParkReason
 from feeder import claude_cli, hn_state, labelling, youtube
 from feeder.app_client import AppClient
 
@@ -16,15 +16,15 @@ class ImportBatchFailed(Exception):
     """YouTube or the Claude CLI failed for one batch; its ids retry next run."""
 
 
-def skip_reason(details: youtube.VideoDetails | None) -> ErrorCode | None:
+def skip_reason(details: youtube.VideoDetails | None) -> FeederParkReason | None:
     """Why a checked video must not be imported, or None if it qualifies."""
     if details is None:
-        return ErrorCode.UNAVAILABLE
+        return FeederParkReason.UNAVAILABLE
     if details.duration_seconds < MIN_DURATION_SECONDS:
-        return ErrorCode.TOO_SHORT
+        return FeederParkReason.TOO_SHORT
     if not details.embeddable:
         log.debug("video %s cannot be embedded, parking as unavailable", details.title)
-        return ErrorCode.UNAVAILABLE
+        return FeederParkReason.UNAVAILABLE
     log.debug("video qualifies: %s", details.title)
     return None
 
@@ -62,7 +62,7 @@ def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
     for video_id in video_ids:
         counts[video_id] = counts.get(video_id, NO_COUNT) + 1
         if counts[video_id] >= upload.MAX_LABEL_SKIPS:
-            parked.append(upload.parked_row(video_id, ErrorCode.LABELLING_FAILED, counts[video_id]))
+            parked.append(upload.parked_row(video_id, FeederParkReason.LABELLING_FAILED, counts[video_id]))
     return parked
 
 

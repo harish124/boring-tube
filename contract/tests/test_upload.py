@@ -25,8 +25,8 @@ class RowBuilderTests(unittest.TestCase):
         self.assertEqual(upload.unavailable_row("abc"), {"youtube_id": "abc", "unavailable": True})
 
     def test_parked_row(self):
-        self.assertEqual(upload.parked_row("abc", upload.ErrorCode.TOO_SHORT, 1),
-                         {"youtube_id": "abc", "error_code": "TOO_SHORT", "attempts": 1})
+        self.assertEqual(upload.parked_row("abc", upload.FeederParkReason.TOO_SHORT, 1),
+                         {"youtube_id": "abc", "reason": "TOO_SHORT", "attempts": 1})
 
 
 class RowReaderTests(unittest.TestCase):
@@ -38,5 +38,5 @@ class RowReaderTests(unittest.TestCase):
         self.assertEqual(upload.update_values({"unavailable": True, "hidden": True}), {"unavailable": True})
 
     def test_parked_values(self):
-        self.assertEqual(upload.parked_values({"error_code": "TOO_SHORT", "attempts": 2, "x": 1}),
-                         {"error_code": "TOO_SHORT", "attempts": 2})
+        self.assertEqual(upload.parked_values({"reason": "TOO_SHORT", "attempts": 2, "x": 1}),
+                         {"reason": "TOO_SHORT", "attempts": 2})
