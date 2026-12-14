@@ -7,7 +7,7 @@ import time
 from collections.abc import Mapping, Sequence
 
 from contract.upload import MISCELLANEOUS
-from feeder import claude_cli, hacker_news, hn_state, importer, videos, youtube
+from feeder import claude_cli, hacker_news, hn_state, uploader, videos, youtube
 from feeder.app_client import AppClient, AppError
 
 log = logging.getLogger(__name__)
@@ -47,12 +47,10 @@ def run_import(client: AppClient, args: argparse.Namespace) -> None:
     if MISCELLANEOUS not in categories:
         raise AppError(f"the App has no {MISCELLANEOUS} Category; restore it before importing")
     stories, failed_pages = fetch_stories(args)
-    posts = importer.select_top_posts(stories)
-    ids = importer.fresh_ids(posts, set(known_ids))
-    failed = importer.import_all(client, ids, posts, categories)
-    print(f"Found {len(posts)} videos, {len(ids)} new.")
-    if failed or failed_pages:
-        raise AppError(f"failed hacker news pages {failed_pages}, import batches {failed}")
+    report = uploader.upload_new_videos(client, stories, categories, set(known_ids))
+    print(f"Found {report.found} videos, {report.new} new.")
+    if report.failed_batches or failed_pages:
+        raise AppError(f"failed hacker news pages {failed_pages}, import batches {report.failed_batches}")
     if not args.full:  # a full run is not an incremental checkpoint
         hn_state.write_last_run(started)
 

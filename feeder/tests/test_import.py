@@ -128,6 +128,11 @@ class ImportJobTests(unittest.TestCase):
         with open(self.state_file) as handle:
             return int(handle.read())
 
+    def test_prints_how_many_videos_were_found_and_how_many_are_new(self):
+        _, out, _ = self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb")], [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")],
+                            FakeApp(known=["bbbbbbbbbbb"]), claude=FakeClaude({"aaaaaaaaaaa": "Music"}))
+        self.assertIn("Found 2 videos, 1 new.", out)
+
     def test_uploads_labelled_video_with_stored_fields_and_moves_checkpoint(self):
         code, _, _ = self.go([story("aaaaaaaaaaa", points=80)], [item("aaaaaaaaaaa")],
                              claude=FakeClaude({"aaaaaaaaaaa": "Music"}))

@@ -69,7 +69,7 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 | `hacker_news.py`, `hn_state.py` | Story fetch and the checkpoint file |
 | `youtube.py` | `videos.list` client |
 | `labelling.py`, `claude_cli.py` | Category choice through the Claude CLI |
-| `importer.py` | Check, label and upload in batches |
+| `uploader.py` | Check, label and upload new videos in batches |
 | `videos.py` | `--add` and `--refresh` |
 
 ## Test
