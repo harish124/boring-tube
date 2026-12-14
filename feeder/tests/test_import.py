@@ -157,7 +157,7 @@ class ImportJobTests(unittest.TestCase):
             self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
             self.assertEqual(self.app.parked(), [])
         self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
-        self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "error_code": "LABEL_SKIPPED", "attempts": 3}])
+        self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "error_code": "LABELLING_FAILED", "attempts": 3}])
 
     def test_failed_label_call_still_uploads_parked_and_labelled_rows_and_ends_non_zero(self):
         base = FakeClaude()

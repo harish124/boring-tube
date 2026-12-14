@@ -57,7 +57,7 @@ class UploadContractTests(TestCase):
         def known():
             return self.client.get(KNOWN_IDS_URL, **self.auth).json()["ids"]
 
-        below = upload.parked_row(PARKED_ID, upload.ErrorCode.LABEL_SKIPPED, upload.MAX_LABEL_SKIPS - 1)
+        below = upload.parked_row(PARKED_ID, upload.ErrorCode.LABELLING_FAILED, upload.MAX_LABEL_SKIPS - 1)
         self.post(parked=[below])
         self.assertEqual(known(), [])
         ParkedVideo.objects.update(attempts=upload.MAX_LABEL_SKIPS)

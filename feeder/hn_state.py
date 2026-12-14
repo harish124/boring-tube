@@ -37,7 +37,7 @@ def write_last_run(timestamp: int) -> None:
 
 
 def skip_counts_path() -> Path:
-    # LABEL_SKIPPED attempts live in a local file beside the checkpoint: the App only learns an id once it is finally parked.
+    # LABELLING_FAILED attempts live in a local file beside the checkpoint: the App only learns an id once it is finally parked.
     return state_path().with_name("per_video_skip_counts.json")
 
 

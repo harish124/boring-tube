@@ -45,9 +45,9 @@ KNOWN_IDS_PAGE_SIZE = 1000
 def known_ids(request):
     """One sorted page, after the `after` cursor, of Video and parked ids; `videos_only=1` drops the parked."""
     after = request.GET.get("after", "")
-    # A LABEL_SKIPPED row below the attempt limit is not final: the job may still retry that id.
+    # A LABELLING_FAILED row below the attempt limit is not final: the job may still retry that id.
     final_parked = ParkedVideo.objects.exclude(
-        error_code=ParkedVideo.ErrorCode.LABEL_SKIPPED, attempts__lt=upload.MAX_LABEL_SKIPS)
+        error_code=ParkedVideo.ErrorCode.LABELLING_FAILED, attempts__lt=upload.MAX_LABEL_SKIPS)
     known, parked = (
         queryset.filter(youtube_id__gt=after).values_list("youtube_id", flat=True)
         for queryset in (Video.objects, final_parked)
@@ -108,8 +108,8 @@ def _store_parked(row):
         youtube_id=parked.youtube_id,
         defaults={"error_code": parked.error_code, "attempts": parked.attempts},
     )
-    stale = row.error_code == ParkedVideo.ErrorCode.LABEL_SKIPPED
-    if not created and stale and parked.error_code != ParkedVideo.ErrorCode.LABEL_SKIPPED:
+    stale = row.error_code == ParkedVideo.ErrorCode.LABELLING_FAILED
+    if not created and stale and parked.error_code != ParkedVideo.ErrorCode.LABELLING_FAILED:
         row.error_code, row.attempts = parked.error_code, parked.attempts
         row.save()
 

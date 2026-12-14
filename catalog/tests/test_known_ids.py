@@ -73,8 +73,8 @@ class KnownIdsTests(TestCase):
         self.assertEqual(self.get().json()["ids"], ["kept"])
 
     def test_label_skipped_below_three_attempts_is_not_known_but_three_is(self):
-        ParkedVideo.objects.create(youtube_id="skip1", error_code="LABEL_SKIPPED", attempts=2)
-        ParkedVideo.objects.create(youtube_id="skip3", error_code="LABEL_SKIPPED", attempts=3)
+        ParkedVideo.objects.create(youtube_id="skip1", error_code="LABELLING_FAILED", attempts=2)
+        ParkedVideo.objects.create(youtube_id="skip3", error_code="LABELLING_FAILED", attempts=3)
         self.assertEqual(self.get().json()["ids"], ["skip3"])
 
     def test_missing_token_gets_401(self):

@@ -62,7 +62,7 @@ def count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
     for video_id in video_ids:
         counts[video_id] = counts.get(video_id, NO_COUNT) + 1
         if counts[video_id] >= upload.MAX_LABEL_SKIPS:
-            parked.append(upload.parked_row(video_id, ErrorCode.LABEL_SKIPPED, counts[video_id]))
+            parked.append(upload.parked_row(video_id, ErrorCode.LABELLING_FAILED, counts[video_id]))
     return parked
 
 

@@ -15,10 +15,11 @@ PARKED_FIELDS = ("error_code", "attempts")
 _DETAIL_FIELDS = ("title", "description", "duration_seconds", "views", "likes")
 
 
+# Django-free twin of ParkedVideo.ErrorCode, which is now built from this one.
 class ErrorCode(str, Enum):
     TOO_SHORT = "TOO_SHORT"
     UNAVAILABLE = "UNAVAILABLE"
-    LABEL_SKIPPED = "LABEL_SKIPPED"
+    LABELLING_FAILED = "LABELLING_FAILED"
 
 
 def _details_row(details) -> dict:

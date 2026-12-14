@@ -141,10 +141,10 @@ class UploadApiTests(TestCase):
         self.assertEqual(self.post({"parked": rows}).status_code, HTTP_BAD_REQUEST)
 
     def test_parked_ids_are_stored_with_error_code_and_attempts(self):
-        resp = self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        resp = self.post({"parked": [parked_row(error_code="LABELLING_FAILED", attempts=3)]})
         self.assertEqual(resp.json(), {"accepted": [PARKED_ID], "rejected": []})
         row = ParkedVideo.objects.get()
-        self.assertEqual((row.error_code, row.attempts), ("LABEL_SKIPPED", 3))
+        self.assertEqual((row.error_code, row.attempts), ("LABELLING_FAILED", 3))
 
     def test_duplicate_parked_id_is_accepted_and_stored_once(self):
         self.post({"parked": [parked_row()]})
@@ -199,14 +199,14 @@ class UploadApiTests(TestCase):
         self.assertEqual([r["youtube_id"] for r in body["rejected"]], [FIRST_ID])
 
     def test_permanent_code_replaces_stale_label_skipped_row(self):
-        self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        self.post({"parked": [parked_row(error_code="LABELLING_FAILED", attempts=3)]})
         self.post({"parked": [parked_row(error_code="UNAVAILABLE", attempts=1)]})
         row = ParkedVideo.objects.get()
         self.assertEqual((row.error_code, row.attempts), ("UNAVAILABLE", 1))
 
     def test_existing_permanent_row_is_not_replaced(self):
         self.post({"parked": [parked_row(error_code="TOO_SHORT")]})
-        self.post({"parked": [parked_row(error_code="LABEL_SKIPPED", attempts=3)]})
+        self.post({"parked": [parked_row(error_code="LABELLING_FAILED", attempts=3)]})
         self.assertEqual(ParkedVideo.objects.get().error_code, "TOO_SHORT")
 
     def test_get_is_not_allowed(self):
