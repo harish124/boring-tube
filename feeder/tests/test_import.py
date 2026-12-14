@@ -164,6 +164,18 @@ class ImportJobTests(unittest.TestCase):
         self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], claude=skipper)
         self.assertEqual(self.app.parked(), [{"youtube_id": "aaaaaaaaaaa", "reason": "LABELLING_FAILED", "attempts": 3}])
 
+    def test_label_skipped_id_is_parked_a_run_early_when_a_crash_follows_the_counts_save(self):
+        one, skipper = "aaaaaaaaaaa", FakeClaude(drop=["aaaaaaaaaaa"])
+        with mock.patch.object(run_history.FeederRunHistory, "commit", side_effect=RuntimeError("crash")):
+            with self.assertRaises(RuntimeError):
+                self.go([story(one)], [item(one)], claude=skipper)
+        self.assertEqual(run_history.FeederRunHistory().skip_counts(), {one: 1})
+        self.assertIsNone(self.last_run())
+        self.go([story(one)], [item(one)], claude=skipper)
+        self.assertEqual(self.app.parked(), [])
+        self.go([story(one)], [item(one)], claude=skipper)
+        self.assertEqual(self.app.parked(), [{"youtube_id": one, "reason": "LABELLING_FAILED", "attempts": 3}])
+
     def test_failed_label_call_still_uploads_parked_and_labelled_rows_and_ends_non_zero(self):
         base = FakeClaude()
 
