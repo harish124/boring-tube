@@ -46,8 +46,8 @@ python -m feeder --refresh                                  # views, likes, deta
 
 | Command | What | Notes |
 |---|---|---|
-| `--incremental` | New stories only | Moves the checkpoint only after every upload succeeds |
-| `--full` | Whole history | Never moves the checkpoint |
+| `--incremental` | New stories only | Moves the last-run time only after every upload succeeds |
+| `--full` | Whole history | Never moves the last-run time |
 | `--add LINK --category NAME` | Adds one video | Needs both flags. The Category must exist; a link already stored is refused. Replaces the admin add form |
 | `--refresh` | Updates every stored video | Run at least every 30 days (YouTube's limit on keeping stored data). Never changes `hidden` |
 
@@ -66,7 +66,8 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 |---|---|
 | `run.py` | Argument parsing and the four modes |
 | `app_client.py` | HTTPS calls to the App; refuses redirects and non-https |
-| `hacker_news.py`, `hn_state.py` | Story fetch and the checkpoint file |
+| `hacker_news.py` | Story fetch |
+| `run_history.py` | Last-run time and per-video skip counts |
 | `youtube.py` | `videos.list` client |
 | `labelling.py`, `claude_cli.py` | Category choice through the Claude CLI |
 | `uploader.py` | Check, label and upload new videos in batches |
