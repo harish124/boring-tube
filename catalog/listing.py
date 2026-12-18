@@ -74,13 +74,14 @@ def build_listing(params, category, query, full_path):
     size = size if size in PAGE_SIZES else DEFAULT_PAGE_SIZE
 
     videos = listing_videos(category, sort, direction, query)
-    pages = max(1, -(-videos.count() // size))
+    total = videos.count()
+    pages = max(1, -(-total // size))
     page = min(max(1, _int(params.get("page"), 1)), pages)
     start, end = window(_int(params.get("start"), 1), pages)
 
     url = _url_builder(query, sort, direction, size)
     offset = (page - 1) * size
-    return {"rows": _rows(full_path, videos[offset:offset + size], offset),
+    return {"total": total, "rows": _rows(full_path, videos[offset:offset + size], offset),
             "headers": _headers(url, sort, direction),
             "pager": _pager(url, pages, page, start, end, size)}
 

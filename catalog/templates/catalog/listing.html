@@ -2,7 +2,6 @@
 {% load humanize %}
 {% block title %}{{ heading }} - boring-tube{% endblock %}
 {% block content %}
-<h2>{{ heading }}</h2>
 {% if rows %}
 <table>
 <thead><tr><th class="n">#</th>{% for h in headers %}<th class="{% if h.active %}active{% endif %}{% if h.numeric %} n{% endif %}"><a href="{{ h.url }}">{{ h.label }}<span class="arrow">{% if h.active %}<svg class="sail" viewBox="0 0 14 14" width="14" height="14" style="transform:scaleY({% if h.dir == 'asc' %}1{% else %}-1{% endif %})"><line x1="7" y1="1" x2="7" y2="12" stroke="currentColor" stroke-width="1.2"/><polygon points="8,1 13,10 8,10" fill="currentColor"/><path d="M2 11.5 Q7 14.5 12 11.5" stroke="currentColor" fill="none" stroke-width="1.4"/></svg>{% endif %}</span></a></th>{% endfor %}</tr></thead>
