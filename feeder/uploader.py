@@ -78,7 +78,7 @@ def label_new_videos(history: FeederRunHistory, posts: dict, ids: list[str]) -> 
     path = history.saved_file(saved_labels.SAVED_FILE)
     labels = saved_labels.load(path)
     items = [labelling.LabelInput(video_id, posts[video_id][1]) for video_id in ids if video_id not in labels]
-    answered, failed_ids = labelling.label_all(items, lambda batch: saved_labels.save(path, batch))
+    answered, failed_ids = labelling.label_all(items, labels, lambda batch: saved_labels.save(path, batch))
     counts = history.skip_counts()
     # A failed call is not an answer: only ids from answered batches can be skips.
     skipped = [one.youtube_id for one in items if one.youtube_id not in answered and one.youtube_id not in failed_ids]

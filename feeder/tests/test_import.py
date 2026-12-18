@@ -256,6 +256,16 @@ class ImportJobTests(unittest.TestCase):
         self.go([story(one)], [item(one)], claude=FakeClaude({one: "  Space   Exploration "}))
         self.assertEqual([row["category"] for row in self.app.videos()], ["Space Exploration"])
 
+    def test_each_label_call_is_shown_the_names_already_in_use(self):
+        ids = ["aaaaaaaaaa1", "bbbbbbbbbb1", "cccccccccc1"]
+        claude = FakeClaude({ids[0]: "Music", ids[1]: "Music", ids[2]: "Science"})
+        with mock.patch("feeder.labelling.LABEL_BATCH_SIZE", 1):
+            self.go([story(one) for one in ids], [item(one) for one in ids], claude=claude)
+        shown = [prompt.splitlines()[1] for prompt in claude.prompts]
+        self.assertTrue(shown[0].endswith("[]"))
+        self.assertTrue(shown[1].endswith('["Music"]'))
+        self.assertTrue(shown[2].endswith('["Music"]'))
+
     def test_label_mode_labels_the_saved_stories_with_no_youtube_key_and_no_video_upload(self):
         ids = ["aaaaaaaaaaa", "bbbbbbbbbbb"]
         saved_stories.save(Path(self.state_file).with_name("hn_stories.json"), [(watch(one), 100, "HN title") for one in ids])
