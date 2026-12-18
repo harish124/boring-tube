@@ -80,14 +80,13 @@ class RunTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn(run.APP_URL_ENV, err)
 
-    def test_fetches_category_names_and_every_id_page(self):
+    def test_fetches_every_id_page(self):
         fake_app = FakeApp()
         code, out, _ = run_job(HTTPS_APP, fake_app)
         self.assertEqual(code, 0)
-        self.assertIn("2 categories", out)
         self.assertIn("3 known ids", out)
         urls = [request.full_url for request in fake_app.requests]
-        self.assertEqual(urls, [f"{HTTPS_APP}/api/categories/", f"{HTTPS_APP}/api/known-ids/?after=",
+        self.assertEqual(urls, [f"{HTTPS_APP}/api/known-ids/?after=",
                                 f"{HTTPS_APP}/api/known-ids/?after=bbbbbbbbbbb"])
 
     def test_every_request_carries_the_bearer_token(self):

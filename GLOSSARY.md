@@ -13,15 +13,15 @@ A public YouTube video in the **Catalog**, played through YouTube's own player o
 _Avoid_: Clip, post
 
 **Category**:
-A named group of **Videos** in the **Catalog**, used by the owner and the **Feeder**. Viewers see it only as a column in the **Listing**; there are no category pages.
+A named group of **Videos** in the **Catalog**. **Labelling** names it freely; the **App** creates it the first time a **Video** is labelled with it, and the owner can rename or merge it in admin. Viewers see it only as a column in the **Listing**; there are no category pages.
 _Avoid_: Topic, channel, recommendation
 
 **Miscellaneous**:
-The built-in **Category** that holds a newly imported **Video** when **Labelling** finds no topic **Category** that fits; the owner can refile it later.
+The built-in **Category** that holds a newly imported **Video** when **Labelling** finds no topic that fits; the owner can refile it later.
 _Avoid_: Unsorted, inbox, pending, uncategorized
 
 **Labelling**:
-Choosing exactly one **Category** for a newly imported **Video**, from its Hacker News title and YouTube title. Never creates a **Category**.
+Claude naming exactly one **Category** for a newly imported **Video**, from its Hacker News title alone, before any YouTube lookup. A label is saved and never asked for twice.
 _Avoid_: Tagging, classifying, auto-categorising
 
 **App**:

@@ -46,6 +46,10 @@ class FeederRunHistory:
         last_run = self._read_last_run() if incremental else None
         return None if last_run is None else last_run - OVERLAP_SECONDS
 
+    def saved_file(self, name: str) -> Path:
+        """Where a file the Feeder keeps between runs lives: beside the last-run file."""
+        return self.last_run_path.with_name(name)
+
     def commit(self, started: int, full: bool) -> None:
         """Record a successful run; a full run is not an incremental last-run time."""
         if not full:

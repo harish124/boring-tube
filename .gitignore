@@ -6,3 +6,4 @@ hn_last_run
 *.egg-info/
 staticfiles/
 hn_stories.json
+hn_labels.json

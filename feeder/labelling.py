@@ -1,9 +1,11 @@
-"""Labelling: pick one existing Category per Video from its Hacker News and YouTube titles."""
+"""Labelling: Claude names one Category per Video from its Hacker News title alone (ADR-0003)."""
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import sleep
 
+from contract.upload import MAX_CATEGORY_NAME_LENGTH
 from feeder import claude_cli
 from feeder.batches import run_in_batches
 
@@ -12,55 +14,58 @@ log = logging.getLogger("feeder.labelling")
 RETRY_WAITS_SECONDS = (2, 4, 8)
 # Fifty titles per call keeps the answer short and a full history to about 72 calls.
 LABEL_BATCH_SIZE = 50
-INSTRUCTION = ("Pick exactly one category for each video, from its Hacker News title and YouTube title. "
-               "Use Miscellaneous only when no other category fits. Answer for every id.\n")
+INSTRUCTION = ("Name one short topic category (one to three words, Title Case, such as Music or Space Exploration) "
+               "for each video, from its Hacker News title. Reuse the same name for the same topic. "
+               "Use Miscellaneous only when no topic fits. Answer for every id.\n")
 
 
 @dataclass(frozen=True)
 class LabelInput:
     youtube_id: str
     hn_title: str
-    youtube_title: str
 
 
-def build_schema(categories: list[str]) -> dict:
+def build_schema() -> dict:
+    name = {"type": "string", "minLength": 1, "maxLength": MAX_CATEGORY_NAME_LENGTH}
     row = {"type": "object", "required": ["id", "category"], "additionalProperties": False,
-           "properties": {"id": {"type": "string"}, "category": {"type": "string", "enum": categories}}}
+           "properties": {"id": {"type": "string"}, "category": name}}
     return {"type": "object", "required": ["labels"],
             "properties": {"labels": {"type": "array", "items": row}}}
 
 
 def build_prompt(batch: list[LabelInput]) -> str:
-    items = [{"id": one.youtube_id, "hn_title": one.hn_title, "youtube_title": one.youtube_title} for one in batch]
+    items = [{"id": one.youtube_id, "hn_title": one.hn_title} for one in batch]
     return INSTRUCTION + json.dumps(items)
 
 
-def valid_row(row, asked: set[str], categories: list[str]) -> bool:
-    """A dict row naming a sent id with an existing category; anything else is ignored."""
-    if not isinstance(row, dict):
-        return False
-    youtube_id, category = row.get("id"), row.get("category")
-    return isinstance(youtube_id, str) and youtube_id in asked and category in categories
+def clean_name(name) -> str:
+    """The name with spaces tidied and cut to the App's limit; empty when it is not usable text."""
+    return " ".join(name.split())[:MAX_CATEGORY_NAME_LENGTH] if isinstance(name, str) else ""
 
 
-def label_batch(batch: list[LabelInput], categories: list[str]) -> dict[str, str]:
-    """Valid answers only: malformed rows, ids outside the batch, repeats and unknown categories are dropped."""
-    answer = claude_cli.ask_json(build_prompt(batch), build_schema(categories))
+def valid_row(row, asked: set[str]) -> bool:
+    """A dict row naming a sent id with a usable category name; anything else is ignored."""
+    return isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"] in asked and bool(clean_name(row.get("category")))
+
+
+def label_batch(batch: list[LabelInput]) -> dict[str, str]:
+    """Valid answers only: malformed rows, ids outside the batch and repeats are dropped."""
+    answer = claude_cli.ask_json(build_prompt(batch), build_schema())
     asked = {one.youtube_id for one in batch}
     labels: dict[str, str] = {}
     rows = answer.get("labels")
     for row in rows if isinstance(rows, list) else []:
-        if valid_row(row, asked, categories) and row["id"] not in labels:
-            labels[row["id"]] = row["category"]
+        if valid_row(row, asked) and row["id"] not in labels:
+            labels[row["id"]] = clean_name(row["category"])
     return labels
 
 
-def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str, str]:
+def label_with_retry(batch: list[LabelInput]) -> dict[str, str]:
     """Retry a failed call after each wait; once retries run out, raise CliError for the caller to record."""
     for wait in (*RETRY_WAITS_SECONDS, None):
         try:
-            log.debug("trying: return label_batch(batch, categories)")
-            return label_batch(batch, categories)
+            log.debug("trying: return label_batch(batch)")
+            return label_batch(batch)
         except claude_cli.UsageLimitError as exc:
             log.error("claude usage limit reached: %s", exc)
             raise
@@ -74,12 +79,15 @@ def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str
     raise AssertionError("unreachable")
 
 
-def label_all(items: list[LabelInput], categories: list[str]) -> tuple[dict[str, str], set[str]]:
-    """(labels, ids of batches that failed). A UsageLimitError propagates; failed batches are left for the next run."""
+def label_all(items: list[LabelInput], on_labels: Callable[[dict[str, str]], None]) -> tuple[dict[str, str], set[str]]:
+    """(labels, ids of batches that failed). `on_labels` gets each batch's answers at once, so a stop loses none.
+    A UsageLimitError propagates; failed batches are left for the next run."""
     labels: dict[str, str] = {}
 
     def label_one(batch: list[LabelInput]) -> bool:
-        labels.update(label_with_retry(batch, categories))
+        answered = label_with_retry(batch)
+        labels.update(answered)
+        on_labels(answered)
         return True
 
     failed = run_in_batches(items, LABEL_BATCH_SIZE, label_one, (claude_cli.CliError,), stop=(claude_cli.UsageLimitError,))

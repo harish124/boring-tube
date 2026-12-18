@@ -3,7 +3,7 @@ import logging
 from dataclasses import dataclass
 from contract import upload
 from contract.upload import FeederParkReason
-from feeder import claude_cli, labelling, youtube
+from feeder import labelling, saved_labels, youtube
 from feeder.batches import run_in_batches
 from feeder.run_history import FeederRunHistory
 from feeder.app_client import AppClient
@@ -28,7 +28,7 @@ def _skip_reason(details: youtube.VideoDetails | None) -> FeederParkReason | Non
     return None
 
 
-def _select_top_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
+def select_top_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[int, str]]:
     """(points, title) of the highest-scoring post per video id across every post of it."""
     top_post_by_id: dict[str, tuple[int, str]] = {}
     for url, points, title in stories:
@@ -38,7 +38,7 @@ def _select_top_posts(stories: list[tuple[str, int, str]]) -> dict[str, tuple[in
     return top_post_by_id
 
 
-def _fresh_ids(posts: dict[str, tuple[int, str]], known_ids: set[str]) -> list[str]:
+def fresh_ids(posts: dict[str, tuple[int, str]], known_ids: set[str]) -> list[str]:
     """Ids from the stories that the App does not hold, in first-seen order."""
     return [video_id for video_id in posts if video_id not in known_ids]
 
@@ -65,24 +65,34 @@ def _count_skips(video_ids: list[str], counts: dict[str, int]) -> list[dict]:
     return parked
 
 
-def _label_and_build(passed: list[str], found: dict, posts: dict, categories: list[str],
-                    counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
-    """(video rows for the ids Claude labelled, parked rows for ids skipped for the last time, any label call failed)."""
-    items = [labelling.LabelInput(video_id, posts[video_id][1], found[video_id].title) for video_id in passed]
-    labels, failed = labelling.label_all(items, categories)
+@dataclass(frozen=True)
+class LabelReport:
+    """What the label phase did: every saved label, parked rows for ids skipped for the last time, and ids whose call failed."""
+    labels: dict[str, str]
+    parked: list[dict]
+    failed_ids: set[str]
+
+
+def label_new_videos(history: FeederRunHistory, posts: dict, ids: list[str]) -> LabelReport:
+    """Label the ids with no saved label, from their Hacker News titles; each batch of answers is saved at once."""
+    path = history.saved_file(saved_labels.SAVED_FILE)
+    labels = saved_labels.load(path)
+    items = [labelling.LabelInput(video_id, posts[video_id][1]) for video_id in ids if video_id not in labels]
+    answered, failed_ids = labelling.label_all(items, lambda batch: saved_labels.save(path, batch))
+    counts = history.skip_counts()
     # A failed call is not an answer: only ids from answered batches can be skips.
-    parked = _count_skips([video_id for video_id in passed if video_id not in labels and video_id not in failed], counts)
-    rows = [upload.new_video_row(video_id, labels[video_id], found[video_id], posts[video_id][0])
-            for video_id in passed if video_id in labels]
-    return rows, parked, bool(failed)
+    skipped = [one.youtube_id for one in items if one.youtube_id not in answered and one.youtube_id not in failed_ids]
+    parked = _count_skips(skipped, counts)
+    history.save_skip_counts(counts)
+    return LabelReport({**labels, **answered}, parked, failed_ids)
 
 
-def _upload_batch(batch: list[str], posts: dict, categories: list[str], counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
-    """(video rows, parked rows, any label call failed) for one batch of ids."""
+def _upload_batch(batch: list[str], posts: dict, labels: dict[str, str]) -> tuple[list[dict], list[dict]]:
+    """(video rows, parked rows) for one batch of labelled ids."""
     found = youtube.fetch_details(batch)
     passed, parked = _check_batch(batch, found)
-    rows, skipped, label_failed = _label_and_build(passed, found, posts, categories, counts)
-    return rows, parked + skipped, label_failed
+    rows = [upload.new_video_row(video_id, labels[video_id], found[video_id], posts[video_id][0]) for video_id in passed]
+    return rows, parked
 
 
 @dataclass(frozen=True)
@@ -93,25 +103,27 @@ class UploadReport:
     uploaded: int
     parked: int
     failed_batches: list[int]
+    label_failed: int
 
 
-def upload_new_videos(client: AppClient, history: FeederRunHistory, stories: list[tuple[str, int, str]], categories: list[str],
+def upload_new_videos(client: AppClient, history: FeederRunHistory, stories: list[tuple[str, int, str]],
                       known_ids: set[str]) -> UploadReport:
-    """Check, label and upload the videos in stories that the App does not hold, batch by batch."""
-    posts = _select_top_posts(stories)
-    ids = _fresh_ids(posts, known_ids)
-    counts, uploaded, parked_total = history.skip_counts(), 0, 0
+    """Label the videos in stories that the App does not hold, then check and upload the labelled ones batch by batch."""
+    posts = select_top_posts(stories)
+    ids = fresh_ids(posts, known_ids)
+    label_report = label_new_videos(history, posts, ids)
+    if label_report.parked:
+        client.upload([], label_report.parked)
+    labelled = [video_id for video_id in ids if video_id in label_report.labels]
+    uploaded, parked_total = 0, len(label_report.parked)
 
     def upload_one(batch: list[str]) -> bool:
         nonlocal uploaded, parked_total
-        rows, parked, label_failed = _upload_batch(batch, posts, categories, counts)
-        client.upload(rows, parked)  # an AppError stops the run before counts or the last-run time move
+        rows, parked = _upload_batch(batch, posts, label_report.labels)
+        client.upload(rows, parked)  # an AppError stops the run before the last-run time moves
         uploaded, parked_total = uploaded + len(rows), parked_total + len(parked)
-        history.save_skip_counts(counts)
-        if label_failed:  # the good rows are uploaded; only the failed ids wait for the next run
-            log.error("some label calls failed in a batch of %d, those ids retry next run", len(batch))
-        return not label_failed
+        return True
 
-    failed = run_in_batches(ids, youtube.MAX_IDS_PER_CALL, upload_one, (youtube.YouTubeError, claude_cli.CliError),
-                            stop=(claude_cli.UsageLimitError,))
-    return UploadReport(len(posts), len(ids), uploaded, parked_total, [number for number, _ in failed])
+    failed = run_in_batches(labelled, youtube.MAX_IDS_PER_CALL, upload_one, (youtube.YouTubeError,))
+    return UploadReport(len(posts), len(ids), uploaded, parked_total, [number for number, _ in failed],
+                        len(label_report.failed_ids))

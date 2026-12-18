@@ -11,10 +11,11 @@ logger = logging.getLogger(__name__)
 
 
 def _category_named(name):
-    category = Category.objects.filter(name=name).first()
-    if category is None:
-        raise ValidationError(f"unknown category: {name!r}")
-    return category
+    """The Category called `name` (case aside), created when this is the first Video labelled with it. Raises ValidationError."""
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    if not name or len(name) > upload.MAX_CATEGORY_NAME_LENGTH:
+        raise ValidationError(f"bad category name: {name!r}")
+    return Category.objects.filter(name__iexact=name).first() or Category.objects.create(name=name)
 
 
 def _update_video(video, row):

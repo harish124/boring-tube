@@ -93,12 +93,11 @@ class UploadApiTests(TestCase):
         Video.objects.update(title="x" * 400)
         self.assertEqual(self.post({"videos": [{"youtube_id": FIRST_ID, "views": 7}]}).json()["accepted"], [FIRST_ID])
 
-    def test_update_with_unknown_category_is_rejected_and_row_unchanged(self):
+    def test_update_with_a_new_category_creates_it_and_refiles_the_video(self):
         self.post({"videos": [video_row()]})
         body = self.post({"videos": [video_row(category="Cooking", views=1)]}).json()
-        self.assertEqual(body["accepted"], [])
-        self.assertEqual(Video.objects.get().views, 1000)
-        self.assertFalse(Category.objects.filter(name="Cooking").exists())
+        self.assertEqual(body["accepted"], [FIRST_ID])
+        self.assertEqual(Video.objects.get().category.name, "Cooking")
 
     def test_update_with_invalid_value_is_rejected_and_row_unchanged(self):
         self.post({"videos": [video_row()]})
@@ -112,13 +111,10 @@ class UploadApiTests(TestCase):
         self.assertEqual(resp.status_code, HTTP_UNAUTHORIZED)
         self.assertEqual(Video.objects.get().views, 1000)
 
-    def test_unknown_category_is_rejected_and_no_category_created(self):
-        resp = self.post({"videos": [video_row(category="Cooking"), video_row("vid00000002")]})
-        body = resp.json()
-        self.assertEqual(body["accepted"], ["vid00000002"])
-        self.assertEqual([r["youtube_id"] for r in body["rejected"]], [FIRST_ID])
-        self.assertFalse(Category.objects.filter(name="Cooking").exists())
-        self.assertEqual(Video.objects.count(), 1)
+    def test_new_category_name_is_created_on_first_use(self):
+        body = self.post({"videos": [video_row(category="Cooking"), video_row("vid00000002", category="cooking")]}).json()
+        self.assertEqual((body["accepted"], body["rejected"]), ([FIRST_ID, "vid00000002"], []))
+        self.assertEqual(Category.objects.filter(name__iexact="cooking").count(), 1)
 
     def test_row_missing_a_field_is_rejected(self):
         bad = video_row()
@@ -170,7 +166,7 @@ class UploadApiTests(TestCase):
         self.assertEqual(self.post({"videos": [video_row()]}, token="wrong").status_code, HTTP_UNAUTHORIZED)
 
     def test_partly_rejected_request_keeps_good_rows_and_resend_is_safe(self):
-        body = {"videos": [video_row(), video_row("vid00000002", category="Cooking")], "parked": [parked_row()]}
+        body = {"videos": [video_row(), video_row("vid00000002", views=-1)], "parked": [parked_row()]}
         first = self.post(body).json()
         self.assertEqual(first["accepted"], [FIRST_ID, PARKED_ID])
         self.assertEqual(len(first["rejected"]), 1)

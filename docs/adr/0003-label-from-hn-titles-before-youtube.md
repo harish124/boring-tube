@@ -1,5 +1,5 @@
 # ADR-0003: Label from Hacker News titles before the YouTube lookup, with Claude naming the Category
-**Status:** Proposed | **Date:** 2026-12-18
+**Status:** Accepted | **Date:** 2026-12-18
 
 > Changes the **Labelling** rules of [ADR-0002](0002-label-with-local-claude-cli.md): order, input, and Category choice. The Claude CLI decision there still holds.
 
