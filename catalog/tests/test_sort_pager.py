@@ -11,14 +11,14 @@ from catalog.tests.test_listing import make_video
 class SortTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing", args=[self.cat.pk])
+        self.url = reverse("listing")
         make_video(self.cat, 1, title="Bravo", views=10, likes=3, duration_seconds=300, uploaded_at=date(2024, 1, 1))
         make_video(self.cat, 2, title="Alpha", views=30, likes=1, duration_seconds=100, uploaded_at=date(2024, 3, 1))
         make_video(self.cat, 3, title="Charlie", views=20, likes=2, duration_seconds=200, uploaded_at=date(2024, 2, 1))
 
-    def titles(self, query):
+    def titles(self, query, names=("Alpha", "Bravo", "Charlie")):
         html = self.client.get(self.url + query).content.decode()
-        return [t for _, t in sorted((html.index(t), t) for t in ["Alpha", "Bravo", "Charlie"])]
+        return [t for _, t in sorted((html.index(t), t) for t in names)]
 
     def test_every_column_sorts_both_directions(self):
         cases = {
@@ -41,6 +41,11 @@ class SortTests(TestCase):
         self.assertIn("?sort=title&amp;dir=asc&amp;size=5&amp;page=1&amp;start=1", html)
         self.assertIn("?sort=likes&amp;dir=desc&amp;size=5&amp;page=1&amp;start=1", html)
 
+    def test_category_column_sorts_a_to_z_then_by_pk(self):
+        make_video(Category.objects.create(name="Art"), 4, title="Delta")
+        self.assertEqual(self.titles("?sort=category&dir=asc", ("Alpha", "Bravo", "Charlie", "Delta")),
+                         ["Delta", "Bravo", "Alpha", "Charlie"])
+
     def test_garbage_sort_params_fall_back_to_default_order(self):
         self.assertEqual(self.titles("?sort=nope&dir=sideways"), ["Alpha", "Charlie", "Bravo"])
 
@@ -48,7 +53,7 @@ class SortTests(TestCase):
 class PagingTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing", args=[self.cat.pk])
+        self.url = reverse("listing")
         for n in range(1, 31):  # 30 videos; likes desc => "Title 30" first
             make_video(self.cat, n, likes=n)
 
@@ -110,5 +115,5 @@ class StableOrderTests(TestCase):
         made = [make_video(cat, n) for n in range(1, 8)]
         seen = []
         for page in (1, 2):
-            seen += [r["video"].pk for r in self.client.get(f"/category/{cat.pk}/?page={page}").context["rows"]]
+            seen += [r["video"].pk for r in self.client.get(f"/?page={page}").context["rows"]]
         self.assertEqual(seen, [v.pk for v in made])

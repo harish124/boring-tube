@@ -1,13 +1,10 @@
 
 from django.test import TestCase
 
-from catalog.models import Category
-
 
 class ThemeTests(TestCase):
     def setUp(self):
-        self.cat = Category.objects.create(name="Science")
-        self.pages = ["/", f"/category/{self.cat.pk}/"]
+        self.pages = ["/", "/search/?q=x"]
 
     def page(self, url):
         resp = self.client.get(url)

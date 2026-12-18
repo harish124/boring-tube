@@ -7,6 +7,7 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 
 from catalog.models import Category, Video
+from catalog.tests.test_listing import make_video
 
 MISC = "Miscellaneous"
 
@@ -15,11 +16,11 @@ class MiscellaneousTests(TestCase):
     def test_fresh_database_has_miscellaneous_category(self):
         self.assertTrue(Category.objects.filter(name=MISC).exists())
 
-    def test_viewer_opens_miscellaneous_and_sees_empty_listing(self):
-        misc = Category.objects.get(name=MISC)
-        self.assertContains(self.client.get("/"), MISC)
-        resp = self.client.get(f"/category/{misc.pk}/")
-        self.assertContains(resp, "No videos in this category.")
+    def test_video_filed_under_miscellaneous_is_listed_with_that_category(self):
+        make_video(Category.objects.get(name=MISC), 1, title="Unsorted talk")
+        html = self.client.get("/").content.decode()
+        self.assertIn("Unsorted talk", html)
+        self.assertIn(MISC, html)
 
     def test_deleting_miscellaneous_is_refused(self):
         with self.assertRaises(ProtectedError), transaction.atomic():
