@@ -7,11 +7,12 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest import mock
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 
-from feeder import run, run_history
+from feeder import run, run_history, saved_stories
 from feeder.tests.fake_claude import FakeClaude
 
 APP = "https://boring.example.com"
@@ -200,7 +201,7 @@ class ImportJobTests(unittest.TestCase):
                                  [item(ids[0], duration="PT30S")] + [item(one) for one in ids[1:]], claude=claude)
         self.assertNotEqual(code, 0)
         self.assertEqual([row["youtube_id"] for row in self.app.parked()], [ids[0]])
-        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ids[1:3])
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], [ids[1]])
         self.assertIsNone(self.last_run())
         self.assertEqual(run_history.FeederRunHistory().skip_counts(), {})
 
@@ -237,17 +238,37 @@ class ImportJobTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIsNone(self.last_run())
 
-    def test_rerun_after_crash_between_upload_and_saving_counts_uploads_nothing_twice(self):
+    def test_rerun_after_a_crash_following_labelling_does_not_ask_claude_again(self):
         one = "aaaaaaaaaaa"
+        first, second = FakeClaude({one: "Music"}), FakeClaude({one: "Music"})
         with mock.patch.object(run_history.FeederRunHistory, "save_skip_counts", side_effect=RuntimeError("crash")):
             with self.assertRaises(RuntimeError):
-                self.go([story(one)], [item(one)], None, claude=FakeClaude({one: "Music"}))
-        self.assertEqual([row["youtube_id"] for row in self.app.videos()], [one])
-        self.assertIsNone(self.last_run())
-        code, _, _ = self.go([story(one)], [item(one)], FakeApp(known=[one]), claude=FakeClaude({one: "Music"}))
-        self.assertEqual(code, 0)
+                self.go([story(one)], [item(one)], None, claude=first)
         self.assertEqual(self.app.videos(), [])
+        code, _, _ = self.go([story(one)], [item(one)], None, claude=second)
+        self.assertEqual(code, 0)
+        self.assertEqual((len(first.calls), len(second.calls)), (1, 0))
+        self.assertEqual([(row["youtube_id"], row["category"]) for row in self.app.videos()], [(one, "Music")])
         self.assertEqual(self.last_run(), NOW)
+
+    def test_claude_names_the_category_and_the_name_is_sent_to_the_app_tidied(self):
+        one = "aaaaaaaaaaa"
+        self.go([story(one)], [item(one)], claude=FakeClaude({one: "  Space   Exploration "}))
+        self.assertEqual([row["category"] for row in self.app.videos()], ["Space Exploration"])
+
+    def test_label_mode_labels_the_saved_stories_with_no_youtube_key_and_no_video_upload(self):
+        ids = ["aaaaaaaaaaa", "bbbbbbbbbbb"]
+        saved_stories.save(Path(self.state_file).with_name("hn_stories.json"), [(watch(one), 100, "HN title") for one in ids])
+        claude = FakeClaude({ids[0]: "Music"})
+        with mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}):
+            code, out, _ = self.go([], [], None, "--label", claude=claude)
+        self.assertEqual(code, 0)
+        self.assertIn("2 new videos, 2 labelled", out)
+        self.assertEqual(self.youtube.urls, [])
+        self.assertEqual(self.app.videos(), [])
+        self.assertEqual(len(claude.calls), 1)
+        saved = json.loads((Path(self.state_file).parent / "hn_labels.json").read_text())
+        self.assertEqual(saved, {ids[0]: "Music", ids[1]: "Miscellaneous"})
 
     def test_uploads_are_split_into_batches_of_at_most_fifty_rows(self):
         ids = [vid(number) for number in range(MANY_VIDEOS)]

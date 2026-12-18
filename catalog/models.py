@@ -7,11 +7,11 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
-from contract.upload import MISCELLANEOUS, FeederParkReason  # Miscellaneous: built in by migration 0003, never deleted
+from contract.upload import MAX_CATEGORY_NAME_LENGTH, MISCELLANEOUS, FeederParkReason  # Miscellaneous: built in by migration 0003, never deleted
 
 
 class Category(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+    name = models.CharField(max_length=MAX_CATEGORY_NAME_LENGTH, unique=True)
 
     class Meta:
         verbose_name_plural = "categories"

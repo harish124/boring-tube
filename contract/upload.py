@@ -3,6 +3,8 @@ from enum import Enum
 
 # Built-in Category the Feeder falls back to; the App creates it and never deletes it.
 MISCELLANEOUS = "Miscellaneous"
+# Longest Category name the App stores; the Feeder trims what Claude names to fit.
+MAX_CATEGORY_NAME_LENGTH = 100
 # Per list, so one call stays a short database transaction.
 MAX_ROWS_PER_UPLOAD = 50
 # Three skips: one can be a fluke of the model, three means this title will not get a label.
