@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from time import sleep
 
 from feeder import claude_cli
+from feeder.batches import run_in_batches
 
 log = logging.getLogger("feeder.labelling")
 # Doubling waits (2s, 4s, 8s) give a brief outage time to clear without stalling a run for long.
@@ -76,16 +77,10 @@ def label_with_retry(batch: list[LabelInput], categories: list[str]) -> dict[str
 def label_all(items: list[LabelInput], categories: list[str]) -> tuple[dict[str, str], set[str]]:
     """(labels, ids of batches that failed). A UsageLimitError propagates; failed batches are left for the next run."""
     labels: dict[str, str] = {}
-    failed: set[str] = set()
-    for offset in range(0, len(items), LABEL_BATCH_SIZE):
-        batch = items[offset:offset + LABEL_BATCH_SIZE]
-        try:
-            log.debug("trying: labels |= label_with_retry(batch, categories)")
-            labels |= label_with_retry(batch, categories)
-        except claude_cli.UsageLimitError as exc:
-            log.error("claude usage limit reached: %s", exc)
-            raise
-        except claude_cli.CliError as exc:
-            log.error("label batch given up (first id %s): %s", batch[0].youtube_id, exc)
-            failed |= {one.youtube_id for one in batch}
-    return labels, failed
+
+    def label_one(batch: list[LabelInput]) -> bool:
+        labels.update(label_with_retry(batch, categories))
+        return True
+
+    failed = run_in_batches(items, LABEL_BATCH_SIZE, label_one, (claude_cli.CliError,), stop=(claude_cli.UsageLimitError,))
+    return labels, {one.youtube_id for _, batch in failed for one in batch}

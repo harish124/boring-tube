@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from contract import upload
 from contract.upload import FeederParkReason
 from feeder import claude_cli, labelling, youtube
+from feeder.batches import run_in_batches
 from feeder.run_history import FeederRunHistory
 from feeder.app_client import AppClient
 
@@ -12,10 +13,6 @@ NO_COUNT = 0
 log = logging.getLogger("feeder.uploader")
 # Under a minute is a Short or a clip, not something worth browsing a Listing for.
 MIN_DURATION_SECONDS = youtube.SECONDS_PER_MINUTE
-
-
-class _BatchFailed(Exception):
-    """YouTube or the Claude CLI failed for one batch; its ids retry next run."""
 
 
 def _skip_reason(details: youtube.VideoDetails | None) -> FeederParkReason | None:
@@ -81,18 +78,10 @@ def _label_and_build(passed: list[str], found: dict, posts: dict, categories: li
 
 
 def _upload_batch(batch: list[str], posts: dict, categories: list[str], counts: dict[str, int]) -> tuple[list[dict], list[dict], bool]:
-    """(video rows, parked rows, any label call failed) for one batch of ids; raises _BatchFailed."""
-    try:
-        log.debug("trying: found = youtube.fetch_details(batch)")
-        found = youtube.fetch_details(batch)
-        passed, parked = _check_batch(batch, found)
-        rows, skipped, label_failed = _label_and_build(passed, found, posts, categories, counts)
-    except claude_cli.UsageLimitError as exc:
-        log.error("claude usage limit reached at batch starting %s: %s", batch[0], exc)
-        raise
-    except (youtube.YouTubeError, claude_cli.CliError) as exc:
-        log.error("import batch failed (%d videos, first id %s): %s", len(batch), batch[0], exc)
-        raise _BatchFailed(str(exc)) from exc
+    """(video rows, parked rows, any label call failed) for one batch of ids."""
+    found = youtube.fetch_details(batch)
+    passed, parked = _check_batch(batch, found)
+    rows, skipped, label_failed = _label_and_build(passed, found, posts, categories, counts)
     return rows, parked + skipped, label_failed
 
 
@@ -111,20 +100,18 @@ def upload_new_videos(client: AppClient, history: FeederRunHistory, stories: lis
     """Check, label and upload the videos in stories that the App does not hold, batch by batch."""
     posts = _select_top_posts(stories)
     ids = _fresh_ids(posts, known_ids)
-    counts, failed, uploaded, parked_total = history.skip_counts(), [], 0, 0
-    step = youtube.MAX_IDS_PER_CALL
-    for number, offset in enumerate(range(0, len(ids), step), start=1):
-        try:
-            log.debug("trying: rows, parked, label_failed = _upload_batch(ids[offs")
-            rows, parked, label_failed = _upload_batch(ids[offset:offset + step], posts, categories, counts)
-        except _BatchFailed as exc:
-            log.error("import batch %d failed, retries next run: %s", number, exc)
-            failed.append(number)
-            continue
+    counts, uploaded, parked_total = history.skip_counts(), 0, 0
+
+    def upload_one(batch: list[str]) -> bool:
+        nonlocal uploaded, parked_total
+        rows, parked, label_failed = _upload_batch(batch, posts, categories, counts)
         client.upload(rows, parked)  # an AppError stops the run before counts or the last-run time move
         uploaded, parked_total = uploaded + len(rows), parked_total + len(parked)
         history.save_skip_counts(counts)
         if label_failed:  # the good rows are uploaded; only the failed ids wait for the next run
-            log.error("import batch %d had failed label calls, those ids retry next run", number)
-            failed.append(number)
-    return UploadReport(len(posts), len(ids), uploaded, parked_total, failed)
+            log.error("some label calls failed in a batch of %d, those ids retry next run", len(batch))
+        return not label_failed
+
+    failed = run_in_batches(ids, youtube.MAX_IDS_PER_CALL, upload_one, (youtube.YouTubeError, claude_cli.CliError),
+                            stop=(claude_cli.UsageLimitError,))
+    return UploadReport(len(posts), len(ids), uploaded, parked_total, [number for number, _ in failed])

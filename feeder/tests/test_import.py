@@ -194,6 +194,22 @@ class ImportJobTests(unittest.TestCase):
         self.assertIsNone(self.last_run())
         self.assertEqual(run_history.FeederRunHistory().skip_counts(), {})
 
+    def test_usage_limit_stops_the_run_at_once_without_retries_or_more_batches(self):
+        calls = []
+
+        def claude(command, **kwargs):
+            calls.append(command)
+            return subprocess.CompletedProcess(command, 1, "", "usage limit reached, resets at 5pm")
+
+        ids = ["aaaaaaaaaa1", "bbbbbbbbbb1", "cccccccccc1", "dddddddddd1"]
+        with mock.patch("feeder.labelling.LABEL_BATCH_SIZE", 2), mock.patch("feeder.labelling.sleep") as slept:
+            code, _, err = self.go([story(one) for one in ids], [item(one) for one in ids], claude=claude)
+        self.assertNotEqual(code, 0)
+        self.assertIn("usage limit", err)
+        self.assertEqual(len(calls), 1)
+        slept.assert_not_called()
+        self.assertIsNone(self.last_run())
+
     def test_failed_upload_stops_with_non_zero_exit_and_keeps_last_run(self):
         code, _, err = self.go([story("aaaaaaaaaaa")], [item("aaaaaaaaaaa")], FakeApp(upload_status=500))
         self.assertNotEqual(code, 0)
