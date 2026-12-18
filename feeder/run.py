@@ -7,7 +7,7 @@ import time
 from collections.abc import Mapping, Sequence
 
 from contract.upload import MISCELLANEOUS
-from feeder import claude_cli, hacker_news, run_history, uploader, videos, youtube
+from feeder import claude_cli, hacker_news, run_history, saved_stories, uploader, videos, youtube
 from feeder.app_client import AppClient, AppError
 from feeder.run_history import FeederRunHistory
 
@@ -24,6 +24,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--incremental", action="store_true", help="Only stories since the last successful run.")
     mode.add_argument("--full", action="store_true", help="Page through all Hacker News history in time slices.")
+    mode.add_argument("--saved", action="store_true", help="Use the stories saved by earlier runs; asks Hacker News for nothing.")
     mode.add_argument("--refresh", action="store_true", help="Re-fetch every stored video from YouTube and upload the changes.")
     mode.add_argument("--add", metavar="LINK", help="Add one video from a YouTube link; needs --category.")
     parser.add_argument("--category", help="Category name for --add.")
@@ -34,9 +35,13 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 
 def fetch_stories(args: argparse.Namespace, history: FeederRunHistory) -> tuple[list[tuple[str, int, str]], list[str]]:
-    if args.full:
-        return hacker_news.fetch_all_stories()
-    return hacker_news.fetch_stories(history.since(args.incremental))
+    """Saved stories for --saved; otherwise fetched ones, saved at once so a later failure never costs a re-fetch."""
+    saved_file = history.last_run_path.with_name(saved_stories.SAVED_FILE)
+    if args.saved:
+        return saved_stories.load(saved_file), []
+    stories, failed_pages = hacker_news.fetch_all_stories() if args.full else hacker_news.fetch_stories(history.since(args.incremental))
+    saved_stories.save(saved_file, stories)
+    return stories, failed_pages
 
 
 def run_import(client: AppClient, args: argparse.Namespace) -> None:
@@ -51,7 +56,7 @@ def run_import(client: AppClient, args: argparse.Namespace) -> None:
     print(f"Found {report.found} videos, {report.new} new.")
     if report.failed_batches or failed_pages:
         raise AppError(f"failed hacker news pages {failed_pages}, import batches {report.failed_batches}")
-    history.commit(started, args.full)
+    history.commit(started, args.full or args.saved)
 
 
 def run_command(client: AppClient, args: argparse.Namespace) -> None:

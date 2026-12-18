@@ -5,3 +5,4 @@ db.sqlite3
 hn_last_run
 *.egg-info/
 staticfiles/
+hn_stories.json
