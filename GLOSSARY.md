@@ -49,7 +49,7 @@ The macOS scheduler that would start the **Feeder** on a schedule, such as month
 _Avoid_: Cron
 
 **Search**:
-A viewer's query matched against **Video** titles in the **Catalog**, ignoring case and forgiving small typos; exact matches come first in **Default order**. Results appear as a **Listing**.
+A viewer's query matched against **Video** titles in the **Catalog**, ignoring case, forgiving small typos and filler words like "how" and "to"; a title needs at least half the query's words, and exact matches, then more matching words, come first in **Default order**. Results appear as a **Listing**.
 _Avoid_: Discover, explore
 
 **Listing**:

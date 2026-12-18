@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from django.db.models import Case, CharField, F, Func, IntegerField, Q, Value, When
 from django.urls import reverse
 
+from catalog.fuzzy import matches_needed
 from catalog.models import Video
 from catalog.pager import WINDOW, go_page, window
 
@@ -30,7 +31,7 @@ def listing_videos(sort=None, direction="asc", query=None):
     lead = ()
     if query is not None:
         videos = _matching(videos, query.casefold())
-        lead = ("exact",) if query else ()
+        lead = ("exact", "-score") if query else ()
     if sort not in SORT_FIELDS:
         return videos.order_by(*lead, *DEFAULT_ORDER)
     field = SORT_FIELDS[sort]
@@ -38,13 +39,14 @@ def listing_videos(sort=None, direction="asc", query=None):
 
 
 def _matching(videos, folded_query):
-    """Titles containing the query, plus titles with a close match to each of its words; exact ones are marked 0."""
+    """Titles containing the query, plus titles close to enough of its words; exact ones are marked 0, closer ones score more."""
     if not folded_query:
         return videos.none()
     folded = Func(F("title"), function="CASEFOLD", output_field=CharField())
-    close = Func(Value(folded_query), F("folded"), function="FUZZY", output_field=IntegerField())
+    score = Func(Value(folded_query), F("folded"), function="MATCH_COUNT", output_field=IntegerField())
     exact = Case(When(folded__contains=folded_query, then=0), default=1, output_field=IntegerField())
-    return videos.annotate(folded=folded).annotate(close=close, exact=exact).filter(Q(exact=0) | Q(close=1))
+    close = Q(score__gte=matches_needed(folded_query))
+    return videos.annotate(folded=folded).annotate(score=score, exact=exact).filter(Q(exact=0) | close)
 
 
 def next_sort(current, direction, column):

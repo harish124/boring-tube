@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 
 # A query word this short must match exactly; one typo in three letters would match nearly anything.
 EXACT_ONLY_MAX_LENGTH = 3
@@ -6,6 +7,11 @@ EXACT_ONLY_MAX_LENGTH = 3
 ONE_TYPO_MAX_LENGTH = 7
 ONE_TYPO = 1
 TWO_TYPOS = 2
+HALF = 2
+# One search runs this for every title, so the query's words are worked out once and remembered.
+SEARCHES_REMEMBERED = 64
+# Words that say nothing about a topic; they never count towards a match, so "how to get into google" is about google.
+FILLER_WORDS = frozenset("a an and are as at be by do for from get how i in into is it of on or the to what why with you".split())
 # A swapped pair is spotted by looking two letters back in each word.
 TWO_BACK = 2
 
@@ -33,12 +39,30 @@ def edit_distance(first, second):
 
 def _word_matches(word, title_word):
     # A half-typed word is compared with the start of the title word, so "pyhto" finds "python".
+    if title_word.startswith(word):
+        return True
     allowed = _typos_allowed(word)
-    return min(edit_distance(word, title_word), edit_distance(word, title_word[:len(word)])) <= allowed
+    if not allowed:
+        return False
+    # Two words further apart in length than the allowance cannot be that few typos apart.
+    if abs(len(word) - len(title_word)) <= allowed and edit_distance(word, title_word) <= allowed:
+        return True
+    return len(title_word) > len(word) and edit_distance(word, title_word[:len(word)]) <= allowed
 
 
-def is_close_match(query, title):
-    """True when every word of the (already case-folded) query is near some word of the title."""
+@lru_cache(maxsize=SEARCHES_REMEMBERED)
+def significant_words(query):
+    """The words of a case-folded query that carry meaning; a query of only filler words keeps them all."""
     words = re.findall(r"\w+", query)
+    return tuple(word for word in words if word not in FILLER_WORDS) or tuple(words)
+
+
+def match_count(query, title):
+    """How many significant query words are near some word of the (case-folded) title."""
     title_words = re.findall(r"\w+", title)
-    return bool(words) and all(any(_word_matches(word, title_word) for title_word in title_words) for word in words)
+    return sum(any(_word_matches(word, title_word) for title_word in title_words) for word in significant_words(query))
+
+
+def matches_needed(query):
+    """A title is a close match when at least half the significant query words are near its words."""
+    return max(1, (len(significant_words(query)) + 1) // HALF)
