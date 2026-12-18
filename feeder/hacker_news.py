@@ -12,8 +12,8 @@ from feeder import youtube
 NO_COUNT = 0
 log = logging.getLogger("feeder.hacker_news")
 HN_SEARCH_URL = "https://hn.algolia.com/api/v1/search"
-# Stories below this score are mostly noise; 15 keeps links a few people valued and still gives a big catalog.
-MIN_POINTS = 15
+# Stories below this score are mostly noise; 5 still drops the unnoticed ones and gives the widest catalog.
+MIN_POINTS = 5
 # Algolia's maximum page size; fewer requests per run.
 HITS_PER_PAGE = 1000
 REQUEST_TIMEOUT_SECONDS = 10
