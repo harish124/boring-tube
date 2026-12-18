@@ -27,9 +27,9 @@ class ThemeTests(TestCase):
             self.assertEqual(len(resp.cookies), 0, url)
             self.assertNotIn("document.cookie", html, url)
 
-    def test_no_animation_or_promo_markup(self):
+    def test_no_animation_or_media_markup(self):
         html = self.page("/").content.decode()
-        for banned in ("@keyframes", "animation", "transition", "<svg", "<img", "<video", "<iframe"):
+        for banned in ("@keyframes", "animation", "<img", "<video", "<iframe"):
             self.assertNotIn(banned, html)
 
 

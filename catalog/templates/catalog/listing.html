@@ -5,26 +5,26 @@
 <h2>{{ heading }}</h2>
 {% if rows %}
 <table>
-<thead><tr><th>#</th>{% for h in headers %}<th><a href="{{ h.url }}">{{ h.label }}{% if h.active %} {% if h.dir == "asc" %}&#9650;{% else %}&#9660;{% endif %}{% endif %}</a></th>{% endfor %}</tr></thead>
+<thead><tr><th class="n">#</th>{% for h in headers %}<th class="{% if h.active %}active{% endif %}{% if h.numeric %} n{% endif %}"><a href="{{ h.url }}">{{ h.label }}<span class="arrow">{% if h.active %}<svg class="sail" viewBox="0 0 14 14" width="14" height="14" style="transform:scaleY({% if h.dir == 'asc' %}1{% else %}-1{% endif %})"><line x1="7" y1="1" x2="7" y2="12" stroke="currentColor" stroke-width="1.2"/><polygon points="8,1 13,10 8,10" fill="currentColor"/><path d="M2 11.5 Q7 14.5 12 11.5" stroke="currentColor" fill="none" stroke-width="1.4"/></svg>{% endif %}</span></a></th>{% endfor %}</tr></thead>
 <tbody>
 {% for r in rows %}
 <tr>
-  <td>{{ r.n }}</td>
-  <td><a href="{{ r.url }}">{{ r.video.title }}</a></td>
-  <td>{{ r.duration }}</td>
-  <td>{{ r.video.views|intcomma }}</td>
-  <td>{{ r.video.likes|intcomma }}</td>
-  <td>{{ r.video.uploaded_at|date:"Y-m-d" }}</td>
+  <td class="n s">{{ r.n }}</td>
+  <td class="t"><a href="{{ r.url }}">{{ r.video.title }}</a></td>
+  <td class="n s">{{ r.duration }}</td>
+  <td class="n s">{{ r.video.views|intcomma }}</td>
+  <td class="n s">{{ r.video.likes|intcomma }}</td>
+  <td class="s">{{ r.video.uploaded_at|date:"Y-m-d" }}</td>
 </tr>
 {% endfor %}
 </tbody>
 </table>
-<nav class="pager">
-{% if pager.prev %}<a href="{{ pager.prev }}">&lsaquo;</a>{% endif %}
-{% for p in pager.numbers %}{% if p.current %}<strong>{{ p.n }}</strong>{% else %}<a href="{{ p.url }}">{{ p.n }}</a>{% endif %} {% endfor %}
-{% if pager.next %}<a href="{{ pager.next }}">&rsaquo;</a>{% endif %}
-of {{ pager.pages }} &middot; Rows:
-{% for s in pager.sizes %}{% if s.current %}<strong>{{ s.n }}</strong>{% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %} {% endfor %}
+<nav class="bar">
+{% if pager.prev %}<a href="{{ pager.prev }}">&lsaquo;</a>{% else %}<span class="off">&lsaquo;</span>{% endif %}
+{% for p in pager.numbers %}{% if p.current %}<span class="on">{{ p.n }}</span>{% else %}<a href="{{ p.url }}">{{ p.n }}</a>{% endif %}{% endfor %}
+{% if pager.next %}<a href="{{ pager.next }}">&rsaquo;</a>{% else %}<span class="off">&rsaquo;</span>{% endif %}
+<span class="mut">of {{ pager.pages }}</span><span class="sp"></span><span class="mut">Rows:</span>
+{% for s in pager.sizes %}{% if s.current %}<span class="on">{{ s.n }}</span>{% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %}{% endfor %}
 </nav>
 {% else %}
 <p>{{ empty }}</p>

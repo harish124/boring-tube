@@ -60,9 +60,9 @@ class PagingTests(TestCase):
         self.assertIn("Title 26", p1)
         self.assertNotIn("Title 25", p1)
         self.assertIn("Title 25", p2)
-        self.assertIn("<td>1</td>", p1)
-        self.assertIn("<td>6</td>", p2)
-        self.assertNotIn("<td>1</td>", p2)
+        self.assertIn("<td class=\"n s\">1</td>", p1)
+        self.assertIn("<td class=\"n s\">6</td>", p2)
+        self.assertNotIn("<td class=\"n s\">1</td>", p2)
 
     def test_size_10_is_accepted_and_other_sizes_fall_back_to_5(self):
         self.assertIn("Title 21", self.get("&size=10"))

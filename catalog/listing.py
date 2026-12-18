@@ -45,8 +45,10 @@ def next_sort(current, direction, column):
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600
 
-COLUMNS = (("title", "Title"), ("duration", "Duration"), ("views", "Views"),
-           ("likes", "Likes"), ("uploaded", "Uploaded"))
+# Left-aligned in the Listing; the other columns are numbers.
+TEXT_COLUMNS = ("title", "uploaded")
+COLUMNS = (("title", "Title"), ("duration", "Length"), ("views", "Views"),
+           ("likes", "👍"), ("uploaded", "Uploaded"))
 
 
 def format_duration(total_seconds):
@@ -102,7 +104,7 @@ def _rows(full_path, page_videos, offset):
 
 def _headers(url, sort, direction):
     return [
-        {"label": label, "active": key == sort, "dir": direction,
+        {"label": label, "active": key == sort, "dir": direction, "numeric": key not in TEXT_COLUMNS,
          "url": url(sort=key, dir=next_sort(sort, direction, key))}
         for key, label in COLUMNS
     ]
