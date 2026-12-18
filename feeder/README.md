@@ -70,6 +70,7 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 | `run_history.py` | Last-run time and per-video skip counts |
 | `youtube.py` | `videos.list` client |
 | `labelling.py`, `claude_cli.py` | Category choice through the Claude CLI |
+| `batches.py` | The one batch policy: stop the run, retry the batch next run, or let the error out |
 | `uploader.py` | Check, label and upload new videos in batches |
 | `videos.py` | `--add` and `--refresh` |
 

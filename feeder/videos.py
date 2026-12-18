@@ -4,6 +4,7 @@ import logging
 from contract import upload
 from feeder import youtube
 from feeder.app_client import AppClient, AppError
+from feeder.batches import run_in_batches
 
 log = logging.getLogger("feeder.videos")
 
@@ -36,21 +37,15 @@ def refresh_row(video_id: str, details: youtube.VideoDetails | None) -> dict:
 def refresh_all(client: AppClient) -> None:
     """Re-fetch every stored video and upload the changes. Raises AppError if any YouTube batch failed."""
     ids = client.fetch_known_ids(videos_only=True)
-    failed = []
-    step = youtube.MAX_IDS_PER_CALL
-    for number, offset in enumerate(range(0, len(ids), step), start=1):
-        batch = ids[offset:offset + step]
-        try:
-            log.debug("trying: found = youtube.fetch_details(batch)")
-            found = youtube.fetch_details(batch)
-        except youtube.YouTubeNotConfigured as exc:
-            log.error("refresh stopped: %s", exc)
-            raise  # a missing key fails every batch the same way: stop now
-        except youtube.YouTubeError as exc:
-            log.error("refresh batch %d failed (%d videos, first id %s): %s", number, len(batch), batch[0], exc)
-            failed.append(number)
-            continue
+
+    def refresh_batch(batch: list[str]) -> bool:
+        found = youtube.fetch_details(batch)
         client.upload([refresh_row(video_id, found.get(video_id)) for video_id in batch], [])
+        return True
+
+    # A missing key fails every batch the same way: stop now.
+    failed = run_in_batches(ids, youtube.MAX_IDS_PER_CALL, refresh_batch, (youtube.YouTubeError,),
+                            stop=(youtube.YouTubeNotConfigured,))
     print(f"Refreshed {len(ids)} videos.")
     if failed:
-        raise AppError(f"refresh batches {failed} failed; run it again")
+        raise AppError(f"refresh batches {[number for number, _ in failed]} failed; run it again")
