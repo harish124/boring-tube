@@ -11,13 +11,13 @@ from catalog.tests.test_listing import make_video
 class SortTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing")
+        self.url = reverse("search") + "?q=tv"
         make_video(self.cat, 1, title="Bravo", views=10, likes=3, duration_seconds=300, uploaded_at=date(2024, 1, 1))
         make_video(self.cat, 2, title="Alpha", views=30, likes=1, duration_seconds=100, uploaded_at=date(2024, 3, 1))
         make_video(self.cat, 3, title="Charlie", views=20, likes=2, duration_seconds=200, uploaded_at=date(2024, 2, 1))
 
     def titles(self, query, names=("Alpha", "Bravo", "Charlie")):
-        html = self.client.get(self.url + query).content.decode()
+        html = self.client.get(self.url + query.replace("?", "&", 1)).content.decode()
         return [t for _, t in sorted((html.index(t), t) for t in names)]
 
     def test_every_column_sorts_both_directions(self):
@@ -33,13 +33,13 @@ class SortTests(TestCase):
             self.assertEqual(self.titles(f"?sort={col}&dir=desc"), asc[::-1], col)
 
     def test_header_link_flips_direction_of_active_column_and_resets_page(self):
-        html = self.client.get(self.url + "?sort=views&dir=asc&page=2").content.decode()
-        self.assertIn("?sort=views&amp;dir=desc&amp;size=5&amp;page=1&amp;start=1", html)
+        html = self.client.get(self.url + "&sort=views&dir=asc&page=2").content.decode()
+        self.assertIn("?q=tv&amp;sort=views&amp;dir=desc&amp;size=5&amp;page=1&amp;start=1", html)
 
     def test_header_link_to_other_column_uses_text_asc_numbers_desc(self):
-        html = self.client.get(self.url + "?sort=views&dir=asc").content.decode()
-        self.assertIn("?sort=title&amp;dir=asc&amp;size=5&amp;page=1&amp;start=1", html)
-        self.assertIn("?sort=likes&amp;dir=desc&amp;size=5&amp;page=1&amp;start=1", html)
+        html = self.client.get(self.url + "&sort=views&dir=asc").content.decode()
+        self.assertIn("?q=tv&amp;sort=title&amp;dir=asc&amp;size=5&amp;page=1&amp;start=1", html)
+        self.assertIn("?q=tv&amp;sort=likes&amp;dir=desc&amp;size=5&amp;page=1&amp;start=1", html)
 
     def test_category_column_sorts_a_to_z_then_by_pk(self):
         make_video(Category.objects.create(name="Art"), 4, title="Delta")
@@ -53,12 +53,12 @@ class SortTests(TestCase):
 class PagingTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing")
+        self.url = reverse("search") + "?q=tv"
         for n in range(1, 31):  # 30 videos; likes desc => "Title 30" first
             make_video(self.cat, n, likes=n)
 
     def get(self, query=""):
-        return self.client.get(self.url + "?sort=likes&dir=desc" + query).content.decode()
+        return self.client.get(self.url + "&sort=likes&dir=desc" + query).content.decode()
 
     def test_default_page_size_is_5_and_row_numbers_continue_across_pages(self):
         p1, p2 = self.get(), self.get("&page=2")
@@ -74,7 +74,7 @@ class PagingTests(TestCase):
         self.assertNotIn("Title 21", self.get("&size=7"))
 
     def test_page_beyond_the_last_is_clamped(self):
-        self.assertIn("Title 1<", self.get("&page=99"))
+        self.assertIn("Title 1 tv<", self.get("&page=99"))
 
     def test_pager_links_carry_all_state_in_the_url(self):
         html = self.get("&size=10&page=2&start=1")
@@ -115,5 +115,5 @@ class StableOrderTests(TestCase):
         made = [make_video(cat, n) for n in range(1, 8)]
         seen = []
         for page in (1, 2):
-            seen += [r["video"].pk for r in self.client.get(f"/?page={page}").context["rows"]]
+            seen += [r["video"].pk for r in self.client.get(f"/search/?q=tv&page={page}").context["rows"]]
         self.assertEqual(seen, [v.pk for v in made])

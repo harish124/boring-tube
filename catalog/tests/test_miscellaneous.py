@@ -18,7 +18,7 @@ class MiscellaneousTests(TestCase):
 
     def test_video_filed_under_miscellaneous_is_listed_with_that_category(self):
         make_video(Category.objects.get(name=MISC), 1, title="Unsorted talk")
-        html = self.client.get("/").content.decode()
+        html = self.client.get("/search/?q=tv").content.decode()
         self.assertIn("Unsorted talk", html)
         self.assertIn(MISC, html)
 

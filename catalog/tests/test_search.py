@@ -25,6 +25,16 @@ class SearchTests(TestCase):
         self.assertNotIn("Cooking Pasta", html)
         self.assertNotIn("Hidden Holes", html)
 
+    def test_capitals_match_in_every_language(self):
+        make_video(self.mus, 5, title="Café Société, море")
+        for query in ("CAFÉ", "МОРЕ", "société"):
+            self.assertIn("Café Société", self.get({"q": query}), query)
+
+    def test_percent_and_underscore_are_plain_characters(self):
+        make_video(self.mus, 6, title="100% sure")
+        self.assertNotIn("100% sure", self.get({"q": "_"}))
+        self.assertIn("100% sure", self.get({"q": "0% s"}))
+
     def test_matches_titles_only(self):
         self.assertIn("No videos match", self.get({"q": "vid0000"}))
 

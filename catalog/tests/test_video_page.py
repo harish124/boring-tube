@@ -44,7 +44,7 @@ class VideoPageTests(TestCase):
         self.assertEqual(self.client.get(self.url).status_code, 404)
 
     def test_listing_rows_link_to_video_with_listing_state(self):
-        resp = self.client.get(self.listing_url, {"sort": "views", "page": 1})
+        resp = self.client.get(reverse("search"), {"q": self.video.title, "sort": "views", "page": 1})
         html = resp.content.decode().replace("&amp;", "&")
         self.assertIn(f'href="{self.url}?back=', html)
         self.assertIn("sort%3Dviews", html)
