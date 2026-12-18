@@ -1,13 +1,12 @@
-"""Token-protected API for the Feeder."""
+"""Token-protected API for the Feeder: checks the token and the JSON shape, then hands the rows to catalog.rows."""
 import json
 import logging
 from functools import wraps
 
-from django.core.exceptions import ValidationError
-from django.db import DataError, IntegrityError, transaction
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
+from catalog import rows
 from catalog.models import Category, ImportToken, ParkedVideo, Video
 from contract import upload
 
@@ -67,68 +66,6 @@ def _error(message, status):
     return JsonResponse({"error": message}, status=status)
 
 
-def _category_named(name):
-    category = Category.objects.filter(name=name).first()
-    if category is None:
-        raise ValidationError(f"unknown category: {name!r}")
-    return category
-
-
-def _update_video(video, row):
-    """Apply the fields present in row to a stored Video, writing only those columns. Raises ValidationError."""
-    changes = upload.update_values(row)
-    if "category" in row:
-        changes["category"] = _category_named(row["category"])
-    for name, value in changes.items():
-        setattr(video, name, value)
-    video.full_clean(validate_unique=False, exclude=[field.name for field in video._meta.fields if field.name not in changes])
-    video.save(update_fields=list(changes))
-
-
-def _store_video(row):
-    """Save one Video row, or update it when its youtube_id is already stored. Raises ValidationError."""
-    existing = Video.objects.filter(youtube_id=row.get("youtube_id")).first()
-    if existing is not None:
-        return _update_video(existing, row)
-    video = Video(youtube_id=row.get("youtube_id"), category=_category_named(row.get("category")),
-                  **upload.video_values(row))
-    video.full_clean(validate_unique=False)
-    try:
-        logger.debug("trying: video.save()")
-        video.save()
-    except IntegrityError:  # another request stored this youtube_id first: a duplicate
-        logger.info("upload race on %s, kept the first row", video.youtube_id)
-
-
-def _store_parked(row):
-    """Save one ParkedVideo row; an already parked id is kept as is. Raises ValidationError."""
-    parked = ParkedVideo(youtube_id=row.get("youtube_id"), **upload.parked_values(row))
-    parked.full_clean(validate_unique=False)
-    row, created = ParkedVideo.objects.get_or_create(
-        youtube_id=parked.youtube_id,
-        defaults={"reason": parked.reason, "attempts": parked.attempts},
-    )
-    stale = row.reason == ParkedVideo.Reason.LABELLING_FAILED
-    if not created and stale and parked.reason != ParkedVideo.Reason.LABELLING_FAILED:
-        row.reason, row.attempts = parked.reason, parked.attempts
-        row.save()
-
-
-def _store_rows(rows, store):
-    """Run store on each row; returns the accepted ids and the rejected {youtube_id, reason} list."""
-    accepted, rejected = [], []
-    for row in rows:
-        try:
-            logger.debug("trying: with transaction.atomic():")
-            with transaction.atomic():  # per row: one bad row never undoes the good ones
-                store(row)
-            accepted.append(row["youtube_id"])
-        except (ValidationError, DataError, KeyError, TypeError, ValueError) as error:
-            logger.warning("upload row rejected: %r (%s)", row.get("youtube_id"), error)
-            rejected.append({"youtube_id": row.get("youtube_id"), "reason": str(error)})
-    return accepted, rejected
-
-
 def _parse_upload(request):
     """Returns (videos, parked) lists from the request body, or None when the shape is wrong."""
     try:
@@ -140,10 +77,10 @@ def _parse_upload(request):
     if not isinstance(body, dict):
         return None
     lists = (body.get("videos", []), body.get("parked", []))
-    for rows in lists:
-        if not isinstance(rows, list) or len(rows) > upload.MAX_ROWS_PER_UPLOAD:
+    for row_list in lists:
+        if not isinstance(row_list, list) or len(row_list) > upload.MAX_ROWS_PER_UPLOAD:
             return None
-        if not all(isinstance(row, dict) for row in rows):
+        if not all(isinstance(row, dict) for row in row_list):
             return None
     return lists
 
@@ -158,6 +95,5 @@ def upload_videos(request):
         return _error(f"body must be JSON with videos and parked lists of at most {upload.MAX_ROWS_PER_UPLOAD} objects each", HTTP_BAD_REQUEST)
     videos, parked = parsed
     # Rows commit one by one: the job stops on any rejection and may re-send, which re-applies the same values.
-    done_videos, bad_videos = _store_rows(videos, _store_video)
-    done_parked, bad_parked = _store_rows(parked, _store_parked)
-    return JsonResponse({"accepted": done_videos + done_parked, "rejected": bad_videos + bad_parked})
+    accepted, rejected = rows.apply_rows(videos, parked)
+    return JsonResponse({"accepted": accepted, "rejected": rejected})
