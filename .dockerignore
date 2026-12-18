@@ -1,0 +1,14 @@
+.git
+.venv
+.ruff_cache
+.serena
+.claude
+.github
+__pycache__
+db.sqlite3
+staticfiles
+feeder
+docs
+teaching
+prototypes
+tools
