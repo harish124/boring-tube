@@ -15,6 +15,8 @@ th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase
 th a{all:unset;position:relative;cursor:pointer;text-transform:uppercase;padding:.15rem 0;border-radius:3px}
 th a:hover{background:var(--hov)}th.active a{color:var(--fg);font-weight:700}
 td{padding:.8rem .4rem;border-bottom:1px solid var(--ln)}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
+/* the sort arrow hangs right of a right-aligned header, so numeric columns keep room for it before the next column */
+th.n,td.n{padding-right:1.8rem}
 td.t{font-size:1.15rem;font-weight:700;width:55%;text-align:left;overflow-wrap:anywhere}.empty{text-align:center;padding:3rem 0;color:var(--mut)}
 td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
 .bar{margin-top:1.5rem;display:flex;gap:.4rem;align-items:center;flex-wrap:wrap}
