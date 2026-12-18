@@ -20,9 +20,8 @@ header h1{margin:0;font-size:1.6rem}header p{margin:.1rem 0 .8rem;color:var(--mu
 main{max-width:900px;margin:1.5rem auto;padding:0 1rem}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font:12px system-ui;color:var(--mut);text-transform:uppercase;vertical-align:bottom;padding:.4rem}
-th a{all:unset;cursor:pointer;text-transform:uppercase;padding:.15rem .3rem;border-radius:3px}
+th a{all:unset;position:relative;cursor:pointer;text-transform:uppercase;padding:.15rem 0;border-radius:3px}
 th a:hover{background:var(--hov)}th.active a{color:var(--fg);font-weight:700}
-th .arrow{display:inline-block;width:1em}
 td{padding:.8rem .4rem;border-bottom:1px solid var(--ln)}td.n{text-align:right;font-variant-numeric:tabular-nums}th.n{text-align:right}
 td.t{font-size:1.15rem;font-weight:700}
 td.s{font:13px system-ui;color:var(--mut)}.mut{color:var(--mut)}
@@ -49,7 +48,8 @@ header::after{position:absolute;left:0;right:0;bottom:0;height:26px}
 .art-feather{position:absolute;left:1.5rem;top:.3rem;line-height:0;transform:rotate(-14deg);filter:drop-shadow(0 2px 3px #0004)}
 @media(max-width:820px){.art-feather{display:none}}
 /* sail sort arrow */
-th .arrow{width:1.3em;vertical-align:-2px}.sail{display:inline-block;transition:none}
+/* the arrow hangs beside the header text so it never shifts the text out of line with its column */
+th .arrow{position:absolute;left:100%;bottom:.1rem;margin-left:.2rem;width:1.3em;line-height:0}.sail{display:inline-block;transition:none}
 /* pager */
 .bar a,.bar .on,.bar .off{position:relative}
 /* feather page marker */
