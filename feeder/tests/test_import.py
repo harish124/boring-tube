@@ -142,6 +142,16 @@ class ImportJobTests(unittest.TestCase):
             "duration_seconds": 3723, "views": 1000, "likes": 10, "uploaded_at": "2020-01-02", "hn_points": 80}])
         self.assertEqual(self.last_run(), NOW)
 
+    def test_stories_are_saved_so_a_failed_run_can_be_redone_without_asking_hacker_news_again(self):
+        with mock.patch.dict(os.environ, {"YOUTUBE_API_KEY": ""}):
+            code, _, _ = self.go([story("aaaaaaaaaaa", points=80)], [item("aaaaaaaaaaa")])
+        self.assertEqual(code, 1)
+        code, _, _ = self.go([], [item("aaaaaaaaaaa")], None, "--saved", claude=FakeClaude({"aaaaaaaaaaa": "Music"}))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.algolia.urls, [])
+        self.assertEqual([row["youtube_id"] for row in self.app.videos()], ["aaaaaaaaaaa"])
+        self.assertIsNone(self.last_run())
+
     def test_ids_the_app_already_knows_are_not_sent_to_youtube_or_claude(self):
         self.go([story("aaaaaaaaaaa"), story("bbbbbbbbbbb")], [item("aaaaaaaaaaa"), item("bbbbbbbbbbb")],
                 FakeApp(known=["aaaaaaaaaaa"]))

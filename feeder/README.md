@@ -39,6 +39,7 @@ Run from the repo root. Pick one mode per run.
 
 ```bash
 python -m feeder --incremental                              # stories since the last successful run
+python -m feeder --saved                                    # redo from the stories saved by earlier runs, no Hacker News call
 python -m feeder --full                                     # all Hacker News history, in time slices
 python -m feeder --add "https://youtu.be/<id>" --category Music   # one video by link
 python -m feeder --refresh                                  # views, likes, details; marks dead videos unavailable
@@ -48,6 +49,7 @@ python -m feeder --refresh                                  # views, likes, deta
 |---|---|---|
 | `--incremental` | New stories only | Moves the last-run time only after every upload succeeds |
 | `--full` | Whole history | Never moves the last-run time |
+| `--saved` | Stories saved by earlier runs | Asks Hacker News for nothing; never moves the last-run time |
 | `--add LINK --category NAME` | Adds one video | Needs both flags. The Category must exist; a link already stored is refused. Replaces the admin add form |
 | `--refresh` | Updates every stored video | Run at least every 30 days (YouTube's limit on keeping stored data). Never changes `hidden` |
 
@@ -68,6 +70,7 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 | `app_client.py` | HTTPS calls to the App; refuses redirects and non-https |
 | `hacker_news.py` | Story fetch |
 | `run_history.py` | Last-run time and per-video skip counts |
+| `saved_stories.py` | Every story fetched, kept in `hn_stories.json` beside the last-run file; `--saved` reads it |
 | `youtube.py` | `videos.list` client |
 | `labelling.py`, `claude_cli.py` | Category choice through the Claude CLI |
 | `batches.py` | The one batch policy: stop the run, retry the batch next run, or let the error out |
