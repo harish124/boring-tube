@@ -10,11 +10,12 @@ class FakeClaude:
 
     def __init__(self, answers=None, drop=()):
         self.answers, self.drop = answers or {}, set(drop)
-        self.calls = []
+        self.calls, self.prompts = [], []
 
     def __call__(self, command, **kwargs):
         self.calls.append((command, kwargs))
-        items = json.loads(kwargs["input"].split("\n", 1)[1])
+        self.prompts.append(kwargs["input"])
+        items = json.loads(kwargs["input"].rsplit("\n", 1)[1])
         labels = [{"id": item["id"], "category": self.answers.get(item["id"], MISCELLANEOUS)}
                   for item in items if item["id"] not in self.drop]
         body = {"is_error": False, "result": json.dumps({"labels": labels}), "structured_output": {"labels": labels}}

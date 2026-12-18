@@ -60,7 +60,7 @@ Exit code 0 means success; 1 means it stopped, with the reason on stderr. A bad 
 
 ## Rules it follows
 
-- Claude names each Category freely; the App creates it on first use. A video that fits no topic goes to Miscellaneous.
+- Claude names each Category freely, and is shown the names already in use (80 most used) so it reuses one when the topic fits; the App creates a new one on first use. A video that fits no topic goes to Miscellaneous.
 - A failed Claude call is retried 3 times (2s, 4s, 8s waits). A usage-limit error stops the run.
 - A video that Claude skips 3 times, or that YouTube rejects, is parked and never sent again. Deleting the parked row in admin un-parks it.
 - Videos under 1 minute, or private, deleted or not embeddable, are parked, not stored.
