@@ -13,7 +13,7 @@ A public YouTube video in the **Catalog**, played through YouTube's own player o
 _Avoid_: Clip, post
 
 **Category**:
-A named group of **Videos** in the **Catalog**; opening one shows its **Listing**. The site has no homepage feed.
+A named group of **Videos** in the **Catalog**, used by the owner and the **Feeder**. Viewers see it only as a column in the **Listing**; there are no category pages.
 _Avoid_: Topic, channel, recommendation
 
 **Miscellaneous**:
@@ -53,11 +53,11 @@ A viewer's query matched against **Video** titles in the **Catalog**; results ap
 _Avoid_: Discover, explore
 
 **Listing**:
-A plain-text, paginated list of **Videos** for a **Category** or a **Search**. Never shows thumbnails.
+A plain-text, paginated list of **Videos**: every **Video** in the **Catalog** on the home page, or those matching a **Search**. Never shows thumbnails.
 _Avoid_: Feed, grid, timeline
 
 **Listing row**:
-One **Video** in a **Listing**, showing title, duration, views, likes and upload date.
+One **Video** in a **Listing**, showing title, **Category**, duration, views, likes and upload date.
 _Avoid_: Card, tile, thumbnail
 
 **Page**:

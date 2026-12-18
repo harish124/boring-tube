@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 # URL sort name -> Video field. Unknown names fall back to Default order.
 SORT_FIELDS = {
     "title": "title",
+    "category": "category__name",
     "duration": "duration_seconds",
     "views": "views",
     "likes": "likes",
@@ -22,13 +23,11 @@ PAGE_SIZES = (5, 10)
 DEFAULT_PAGE_SIZE = PAGE_SIZES[0]
 
 
-def listing_videos(category, sort=None, direction="asc", query=None):
-    """Visible Videos of a Category (or matching `query` across the Catalog), in Default order unless `sort` is a known column."""
-    videos = Video.visible()
+def listing_videos(sort=None, direction="asc", query=None):
+    """Visible Videos (or those whose title matches `query`), in Default order unless `sort` is a known column."""
+    videos = Video.visible().select_related("category")
     if query is not None:
         videos = videos.filter(title__icontains=query) if query else videos.none()
-    else:
-        videos = videos.filter(category=category)
     if sort not in SORT_FIELDS:
         return videos.order_by(*DEFAULT_ORDER)
     field = SORT_FIELDS[sort]
@@ -39,14 +38,18 @@ def next_sort(current, direction, column):
     """Direction after clicking a header: same column flips; a new one is text asc, numbers desc."""
     if column == current:
         return "desc" if direction == "asc" else "asc"
-    return "asc" if column == "title" else "desc"
+    return "asc" if column in ALPHABETICAL_COLUMNS else "desc"
 
 
 SECONDS_PER_MINUTE = 60
 SECONDS_PER_HOUR = 3600
 
-COLUMNS = (("title", "Title"), ("duration", "Duration"), ("views", "Views"),
-           ("likes", "Likes"), ("uploaded", "Uploaded"))
+# Left-aligned in the Listing; the other columns are numbers.
+TEXT_COLUMNS = ("title", "category", "uploaded")
+# Sorted A to Z on the first click; the other columns start with the biggest.
+ALPHABETICAL_COLUMNS = ("title", "category")
+COLUMNS = (("title", "Title"), ("category", "Category"), ("duration", "Length"), ("views", "Views"),
+           ("likes", "👍"), ("uploaded", "Uploaded"))
 
 
 def format_duration(total_seconds):
@@ -64,21 +67,22 @@ def _int(value, default):
         return default
 
 
-def build_listing(params, category, query, full_path):
+def build_listing(params, query, full_path):
     """Rows, headers and pager for one Listing page from the raw query-string `params`; a bad param falls back to its default."""
     sort = params.get("sort") if params.get("sort") in SORT_FIELDS else None
     direction = "desc" if params.get("dir") == "desc" else "asc"
     size = _int(params.get("size"), DEFAULT_PAGE_SIZE)
     size = size if size in PAGE_SIZES else DEFAULT_PAGE_SIZE
 
-    videos = listing_videos(category, sort, direction, query)
-    pages = max(1, -(-videos.count() // size))
+    videos = listing_videos(sort, direction, query)
+    total = videos.count()
+    pages = max(1, -(-total // size))
     page = min(max(1, _int(params.get("page"), 1)), pages)
     start, end = window(_int(params.get("start"), 1), pages)
 
     url = _url_builder(query, sort, direction, size)
     offset = (page - 1) * size
-    return {"rows": _rows(full_path, videos[offset:offset + size], offset),
+    return {"total": total, "rows": _rows(full_path, videos[offset:offset + size], offset),
             "headers": _headers(url, sort, direction),
             "pager": _pager(url, pages, page, start, end, size)}
 
@@ -102,7 +106,7 @@ def _rows(full_path, page_videos, offset):
 
 def _headers(url, sort, direction):
     return [
-        {"label": label, "active": key == sort, "dir": direction,
+        {"label": label, "active": key == sort, "dir": direction, "numeric": key not in TEXT_COLUMNS,
          "url": url(sort=key, dir=next_sort(sort, direction, key))}
         for key, label in COLUMNS
     ]

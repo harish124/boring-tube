@@ -15,23 +15,10 @@ def make_video(category, n, **kw):
     return Video.objects.create(**fields)
 
 
-class CategoriesIndexTests(TestCase):
-    def test_root_lists_categories_without_feed_or_thumbnails(self):
-        cat = Category.objects.create(name="Science")
-        Category.objects.create(name="Music")
-        make_video(cat, 1, title="Should not be on the root")
-        html = self.client.get("/").content.decode()
-        self.assertIn("Science", html)
-        self.assertIn("Music", html)
-        self.assertNotIn("Should not be on the root", html)
-        self.assertNotIn("<img", html)
-        self.assertIn(reverse("listing", args=[cat.pk]), html)
-
-
 class ListingTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing", args=[self.cat.pk])
+        self.url = reverse("listing")
 
     def get(self):
         return self.client.get(self.url).content.decode()
@@ -39,7 +26,7 @@ class ListingTests(TestCase):
     def test_row_shows_title_duration_views_likes_date_and_no_thumbnail(self):
         make_video(self.cat, 1, title="Black holes")
         html = self.get()
-        for text in ["Black holes", "1:02:05", "1,234", "56", "2024-01-01"]:
+        for text in ["Black holes", "Science", "1:02:05", "1,234", "56", "2024-01-01"]:
             self.assertIn(text, html)
         self.assertNotIn("<img", html)
 
@@ -51,18 +38,15 @@ class ListingTests(TestCase):
         self.assertLess(html.index("NewMany"), html.index("NewFew"))
         self.assertLess(html.index("NewFew"), html.index("Old"))
 
-    def test_hidden_videos_and_other_categories_are_excluded(self):
+    def test_hidden_videos_are_excluded_and_every_category_is_listed(self):
         make_video(self.cat, 1, title="Shown")
         make_video(self.cat, 2, title="Secret", hidden=True)
         make_video(Category.objects.create(name="Other"), 3, title="Elsewhere")
         html = self.get()
         self.assertIn("Shown", html)
+        self.assertIn("Elsewhere", html)
         self.assertNotIn("Secret", html)
-        self.assertNotIn("Elsewhere", html)
 
-    def test_empty_category_shows_message(self):
+    def test_listing_with_no_visible_videos_shows_message(self):
         make_video(self.cat, 1, hidden=True)
-        self.assertIn("No videos in this category", self.get())
-
-    def test_unknown_category_is_404(self):
-        self.assertEqual(self.client.get(reverse("listing", args=[9999])).status_code, 404)
+        self.assertIn("No videos yet.", self.get())

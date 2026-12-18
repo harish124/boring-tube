@@ -6,7 +6,7 @@ from catalog.models import Category
 from catalog.tests.test_listing import make_video
 
 VIDEO_COUNT = 12  # three pages at the default size of 5
-PATH = "/category/1/"
+PATH = "/"
 
 
 class BuildListingTests(TestCase):
@@ -16,7 +16,7 @@ class BuildListingTests(TestCase):
             make_video(self.category, number)
 
     def build(self, **params):
-        return build_listing(params, self.category, None, PATH)
+        return build_listing(params, None, PATH)
 
     def current_page(self, listing):
         return [item["n"] for item in listing["pager"]["numbers"] if item["current"]]
@@ -52,7 +52,7 @@ class BuildListingTests(TestCase):
         self.assertEqual([row["n"] for row in self.build(page="3")["rows"]], [11, 12])
 
     def test_rows_link_back_to_the_listing_path(self):
-        self.assertIn("back=%2Fcategory%2F1%2F", self.build()["rows"][0]["url"])
+        self.assertIn("back=%2F", self.build()["rows"][0]["url"])
 
 
 class FormatDurationTests(TestCase):

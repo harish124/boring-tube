@@ -10,7 +10,7 @@ class VideoPageTests(TestCase):
         self.cat = Category.objects.create(name="Science")
         self.video = make_video(self.cat, 1, title="Black holes", description="Plain <b>text</b>")
         self.url = reverse("video", args=[self.video.pk])
-        self.listing_url = reverse("listing", args=[self.cat.pk])
+        self.listing_url = reverse("listing")
 
     def test_shows_player_and_details(self):
         html = self.client.get(self.url).content.decode()
