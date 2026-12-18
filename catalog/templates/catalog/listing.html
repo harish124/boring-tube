@@ -9,7 +9,7 @@
 {% for r in rows %}
 <tr>
   <td class="n s">{{ r.n }}</td>
-  <td class="t"><a href="{{ r.url }}">{{ r.video.title }}</a></td>
+  <td class="t" dir="auto"><a href="{{ r.url }}">{{ r.video.title }}</a></td>
   <td class="s">{{ r.video.category.name }}</td>
   <td class="n s">{{ r.duration }}</td>
   <td class="n s">{{ r.video.views|intcomma }}</td>
@@ -27,6 +27,6 @@
 {% for s in pager.sizes %}{% if s.current %}<span class="on">{{ s.n }}</span>{% else %}<a href="{{ s.url }}">{{ s.n }}</a>{% endif %}{% endfor %}
 </nav>
 {% else %}
-<p>{{ empty }}</p>
+<p class="empty">{{ empty }}</p>
 {% endif %}
 {% endblock %}

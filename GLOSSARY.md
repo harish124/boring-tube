@@ -53,7 +53,7 @@ A viewer's query matched against **Video** titles in the **Catalog**; results ap
 _Avoid_: Discover, explore
 
 **Listing**:
-A plain-text, paginated list of **Videos**: every **Video** in the **Catalog** on the home page, or those matching a **Search**. Never shows thumbnails.
+A plain-text, paginated list of **Videos**: the **Videos** matching a **Search**; the home page shows only the search bar and an empty table until one is made. Never shows thumbnails.
 _Avoid_: Feed, grid, timeline
 
 **Listing row**:

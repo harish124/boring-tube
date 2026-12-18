@@ -7,7 +7,7 @@ from catalog.models import Video
 
 
 def listing(request):
-    return _render_listing(request, "", "No videos yet.", None)
+    return _render_listing(request, "", "Search for a video to see results.", "")
 
 
 def search(request):

@@ -1,6 +1,7 @@
 import logging
 from urllib.parse import urlencode
 
+from django.db.models import CharField, F, Func
 from django.urls import reverse
 
 from catalog.models import Video
@@ -27,7 +28,8 @@ def listing_videos(sort=None, direction="asc", query=None):
     """Visible Videos (or those whose title matches `query`), in Default order unless `sort` is a known column."""
     videos = Video.visible().select_related("category")
     if query is not None:
-        videos = videos.filter(title__icontains=query) if query else videos.none()
+        folded = Func(F("title"), function="CASEFOLD", output_field=CharField())
+        videos = videos.annotate(folded=folded).filter(folded__contains=query.casefold()) if query else videos.none()
     if sort not in SORT_FIELDS:
         return videos.order_by(*DEFAULT_ORDER)
     field = SORT_FIELDS[sort]

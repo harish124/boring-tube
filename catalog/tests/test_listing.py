@@ -6,19 +6,23 @@ from django.urls import reverse
 from catalog.models import Category, Video
 
 
+TAG = " tv"
+
+
 def make_video(category, n, **kw):
     fields = dict(
         youtube_id=f"vid{n:08d}", category=category, title=f"Title {n}",
         duration_seconds=3725, views=1234, likes=56, uploaded_at=date(2024, 1, 1),
     )
     fields.update(kw)
+    fields["title"] += TAG  # every test title matches the search that lists them all
     return Video.objects.create(**fields)
 
 
 class ListingTests(TestCase):
     def setUp(self):
         self.cat = Category.objects.create(name="Science")
-        self.url = reverse("listing")
+        self.url = reverse("search") + "?q=tv"
 
     def get(self):
         return self.client.get(self.url).content.decode()
@@ -47,6 +51,8 @@ class ListingTests(TestCase):
         self.assertIn("Elsewhere", html)
         self.assertNotIn("Secret", html)
 
-    def test_listing_with_no_visible_videos_shows_message(self):
-        make_video(self.cat, 1, hidden=True)
-        self.assertIn("No videos yet.", self.get())
+    def test_home_page_lists_no_videos_until_a_search(self):
+        make_video(self.cat, 1, title="Shown")
+        html = self.client.get(reverse("listing")).content.decode()
+        self.assertNotIn("Shown", html)
+        self.assertIn("Search for a video to see results.", html)
