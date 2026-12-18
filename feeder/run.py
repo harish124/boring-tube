@@ -52,8 +52,15 @@ def run_import(client: AppClient, args: argparse.Namespace) -> None:
     stories, failed_pages = fetch_stories(args, history)
     if args.label:
         report_labels(client, history, stories, set(known_ids))
-        return
-    report = uploader.upload_new_videos(client, history, stories, set(known_ids))
+    else:
+        import_videos(client, history, args, (stories, failed_pages), set(known_ids), started)
+
+
+def import_videos(client: AppClient, history: FeederRunHistory, args: argparse.Namespace, fetched: tuple[list, list[str]],
+                  known_ids: set[str], started: int) -> None:
+    """Label, check and upload the new videos; the last-run time moves only when nothing failed."""
+    stories, failed_pages = fetched
+    report = uploader.upload_new_videos(client, history, stories, known_ids)
     print(f"Found {report.found} videos, {report.new} new.")
     if report.failed_batches or report.label_failed or failed_pages:
         raise AppError(f"failed hacker news pages {failed_pages}, import batches {report.failed_batches}, "
