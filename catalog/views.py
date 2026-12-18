@@ -22,7 +22,7 @@ def search(request):
 
 def _render_listing(request, category, heading, empty, query):
     page = build_listing(request.GET, category, query, request.get_full_path())
-    return render(request, "catalog/listing.html", {"heading": heading, "empty": empty, "q": query or "", "current_category_id": category.pk if category else None, **page})
+    return render(request, "catalog/listing.html", {"heading": heading, "empty": empty, "q": query or "", **page})
 
 
 def video(request, video_id):
@@ -31,4 +31,4 @@ def video(request, video_id):
     # Only same-site paths: Back must never become an open redirect.
     if not (back.startswith("/") and url_has_allowed_host_and_scheme(back, allowed_hosts=None)):
         back = reverse("listing", args=[video.category_id])
-    return render(request, "catalog/video.html", {"video": video, "back": back, "current_category_id": video.category_id})
+    return render(request, "catalog/video.html", {"video": video, "back": back})

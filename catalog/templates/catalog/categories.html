@@ -1,4 +1,11 @@
 {% extends "catalog/base.html" %}
 {% block content %}
-{% if categories %}<p>Pick a category above, or search for a title.</p>{% else %}<p>No categories yet.</p>{% endif %}
+<h2>Categories</h2>
+<ul>
+{% for c in categories %}
+  <li><a href="{% url 'listing' c.pk %}">{{ c.name }}</a></li>
+{% empty %}
+  <li>No categories yet.</li>
+{% endfor %}
+</ul>
 {% endblock %}
