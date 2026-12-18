@@ -1,7 +1,7 @@
 import logging
 from urllib.parse import urlencode
 
-from django.db.models import CharField, F, Func
+from django.db.models import Case, CharField, F, Func, IntegerField, Q, Value, When
 from django.urls import reverse
 
 from catalog.models import Video
@@ -25,15 +25,26 @@ DEFAULT_PAGE_SIZE = PAGE_SIZES[0]
 
 
 def listing_videos(sort=None, direction="asc", query=None):
-    """Visible Videos (or those whose title matches `query`), in Default order unless `sort` is a known column."""
+    """Visible Videos (or those whose title matches `query`, typos forgiven), in Default order unless `sort` is a known column."""
     videos = Video.visible().select_related("category")
+    lead = ()
     if query is not None:
-        folded = Func(F("title"), function="CASEFOLD", output_field=CharField())
-        videos = videos.annotate(folded=folded).filter(folded__contains=query.casefold()) if query else videos.none()
+        videos = _matching(videos, query.casefold())
+        lead = ("exact",) if query else ()
     if sort not in SORT_FIELDS:
-        return videos.order_by(*DEFAULT_ORDER)
+        return videos.order_by(*lead, *DEFAULT_ORDER)
     field = SORT_FIELDS[sort]
     return videos.order_by(f"-{field}" if direction == "desc" else field, "pk")
+
+
+def _matching(videos, folded_query):
+    """Titles containing the query, plus titles with a close match to each of its words; exact ones are marked 0."""
+    if not folded_query:
+        return videos.none()
+    folded = Func(F("title"), function="CASEFOLD", output_field=CharField())
+    close = Func(Value(folded_query), F("folded"), function="FUZZY", output_field=IntegerField())
+    exact = Case(When(folded__contains=folded_query, then=0), default=1, output_field=IntegerField())
+    return videos.annotate(folded=folded).annotate(close=close, exact=exact).filter(Q(exact=0) | Q(close=1))
 
 
 def next_sort(current, direction, column):
